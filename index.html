@@ -180,6 +180,7 @@ const FEAT=[
  {id:'stir',n:'快炒店',e:'stir',lv:6,d:'把收成的食材做成料理。'},
  {id:'cloth',n:'服裝工廠',e:'cloth',lv:7,d:'用羊毛和羊駝毛做衣服。'},
  {id:'market',n:'農場市集',e:'market',lv:9,d:'和其他玩家線上交易物品。'},
+ {id:'quest',n:'每日每週任務',e:'scroll',lv:9,d:'每日任務每 1 小時刷新一次，每週任務每週一刷新，完成可領金幣和金鑽石。'},
  {id:'pet',n:'寵物',e:'cat',lv:10,d:'養貓咪，每天免費幫你照顧農場12小時。'},
  {id:'gacha',n:'抽角色',e:'gacha',lv:13,d:'10抽1000金鑽石，有N到UPR六種稀有度。'},
  {id:'cdex',n:'角色圖鑑',e:'fairy',lv:13,d:'收集 17 位Q版角色，稀有度越高越精緻。'},
@@ -194,7 +195,7 @@ const needFarm=n=>Math.max(10,r10(60*Math.pow(n,1.6)*ez(n))),needFarmer=n=>Math.
 let S={gold:50000,dia:20000,gd:0,fl:1,rl:1,fe:0,re:0,rw:1,plots:Array(9).fill(null),bag:{seed_wheat:10},ani:{chicken:{t:Date.now(),n:3}},day:'',buys:0,tut:0,off:0,ci:{last:'',n:0},pend:[],intro:0};
 try{const x=localStorage.getItem(KEY);if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 let cur={s:'home',a:null},sel='wheat',cart={};
-const VER='1.0.0',DEV=/[?&]dev=1/.test(location.search);
+const VER='1.1.0',DEV=/[?&]dev=1/.test(location.search);
 const now=()=>Date.now()+S.off,pl=()=>Math.min(S.fl,S.rl),today=()=>new Date().toDateString();
 const bag=k=>S.bag[k]||0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -459,6 +460,18 @@ function chSvg(n,w,lock){
  return sv;
 }
 let CDX=null;
+const QP=[{k:'harv',n:'收成作物',lv:9,d:[9,18,30],w:[150,300,500]},{k:'sold',n:'賣出物品',lv:9,d:[10,20,40],w:[150,300,500]},{k:'fish',n:'釣到魚',lv:20,d:[6,12,18],w:[60,120,180]},{k:'order',n:'完成居民訂單',lv:22,d:[1,2,3],w:[3,6,10]},{k:'bug',n:'抓到昆蟲',lv:33,d:[10,20,30],w:[100,200,300]},{k:'qd',n:'領取每日任務獎勵',lv:9,w:[8,14,20]}];
+let QT='d';
+function qRng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function qGen(seed,wk){const r=qRng(seed),L=pl(),pool=QP.filter(q=>q.lv<=L&&(wk?q.w:q.d));for(let i=pool.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}return pool.slice(0,wk?5:4).map(q=>{const i=Math.floor(r()*3);return{k:q.k,i,t:(wk?q.w:q.d)[i]}})}
+function qSnap(){return Object.assign({},S.st)}
+function ensureQ(){if(pl()<9)return;const q=S.qd=S.qd||{ds:-1,ws:-1,dq:[],wq:[],db:{},wb:{},dc:[],wc:[]};const t=now(),ds=Math.floor(t/36e5),ws=Math.floor((t+8*36e5-4*864e5)/6048e5);
+ if(q.ds!==ds){q.ds=ds;q.dq=qGen(ds*7+1,0);q.db=qSnap();q.dc=[]}
+ if(q.ws!==ws){q.ws=ws;q.wq=qGen(ws*13+5,1);q.wb=qSnap();q.wc=[]}}
+function qProg(w,i){const q=S.qd,x=(w==='w'?q.wq:q.dq)[i],b=(w==='w'?q.wb:q.db)[x.k]||0;return Math.max(0,Math.min(x.t,(S.st[x.k]||0)-b))}
+function qRew(w,x){return w==='w'?{g:(x.i+1)*(2000+pl()*100),gd:(x.i+1)*100}:{g:(x.i+1)*(200+pl()*10),gd:0}}
+function qClaim(w,i){ensureQ();const q=S.qd,x=(w==='w'?q.wq:q.dq)[i],c=w==='w'?q.wc:q.dc;if(!x||c.includes(i)||qProg(w,i)<x.t)return;const r=qRew(w,x);S.gold+=r.g;S.gd+=r.gd;c.push(i);if(w==='d')S.st.qd++;addR(Math.ceil(hx()/2));toast('任務完成！金幣 +'+r.g.toLocaleString()+(r.gd?'，金鑽石 +'+r.gd:''));draw()}
+setInterval(ensureQ,5000);
 function drop(){if(Math.random()<.3)add(['wood','stone','iron_ore'][Math.floor(Math.random()*3)],1)}
 function care(){S.care=now()+432e5;S.pcd=today();toast('貓咪開始照顧農場');draw()}
 function autoCare(){let ch=0;S.plots.forEach((p,i)=>{if(p&&now()-p.t>=CROPS[p.c].min*60000){add(p.c,3);add('seed_'+p.c,2);S.st.harv+=3;S.plots[i]=null;addR(hx());addF(hx());drop();ch=1;if(bag('seed_'+sel)>0){add('seed_'+sel,-1);S.plots[i]={c:sel,t:now()}}}});
@@ -485,6 +498,10 @@ pet(){const on=now()<S.care;
  return backBtn('寵物')+`<div class="split"><div class="card center">${I('cat',80)}<br><b>貓咪</b></div><div class="card">每天可以請貓咪免費照顧農場 12 小時：自動收成熟了的作物和動物產物，並用目前選的種子補種。<br><br>${on?'照顧中，剩下 '+fmt(S.care-now()):''}<br><button ${on||S.pcd===today()?'disabled':''} onclick="care()">${S.pcd===today()?'今天已用過':'請貓咪照顧'}</button></div></div>`},
 gacha(){const got=Object.keys(SPN).filter(n=>S.chars[n]).length;
  return backBtn('抽角色')+`<div class="split"><div class="card center">${I('fairy',80)}<br>${I('spark',16)} 金鑽石 ${S.gd}<br><button class="ghost" style="margin-top:6px" onclick="go('feat','cdex')">角色圖鑑 ${got}／${Object.keys(SPN).length}</button></div><div class="card"><button onclick="pull()" ${S.gd<1000?'disabled':''}>10 連抽（1000 ${I('spark',16)}）</button> ${DEV?`<button class="ghost" onclick="S.gd+=1000;draw()">領測試金鑽石 +1000</button>`:''}${LAST?`<div style="font-size:12px;margin:6px 0">本次抽到（點卡片看圖鑑）</div><div class="ccg">${LAST}</div>`:''}</div></div>`},
+quest(){ensureQ();const q=S.qd,w=QT==='w',L=w?q.wq:q.dq,C=w?q.wc:q.dc,t=now(),next=w?(q.ws+1)*6048e5-8*36e5+4*864e5-t:(q.ds+1)*36e5-t;
+ const rows=L.map((x,i)=>{const n=QP.find(p=>p.k===x.k).n,p=qProg(w?'w':'d',i),ok=p>=x.t,dn=C.includes(i),r=qRew(w?'w':'d',x);
+  return `<div class="row" style="gap:8px"><div style="flex:1"><b>${n} ${x.t}${x.k==='qd'?' 次':''}</b><div style="height:8px;background:#eadfcf;border-radius:4px;margin:4px 0"><div style="height:8px;width:${p/x.t*100}%;background:${ok?'#5bc77a':'#ffb347'};border-radius:4px"></div></div><span style="font-size:12px">${p}／${x.t}　${I('coin',14)}${r.g.toLocaleString()}${r.gd?' '+I('spark',14)+r.gd:''}</span></div><button ${dn||!ok?'disabled':''} onclick="qClaim('${w?'w':'d'}',${i})">${dn?'已領取':ok?'領取':'進行中'}</button></div>`}).join('');
+ return backBtn('每日每週任務')+`<div class="card"><div style="display:flex;gap:6px;margin-bottom:6px"><button class="${w?'ghost':''}" onclick="QT='d';draw()">每日任務</button><button class="${w?'':'ghost'}" onclick="QT='w';draw()">每週任務</button></div><div style="font-size:12px;margin-bottom:6px">${w?'每週一 00:00 刷新':'每 1 小時刷新'}，距離下次刷新：${fmtD(next)}。刷新後沒領的獎勵會消失。</div>${rows||'沒有可用的任務'}</div>`},
  cdex(){const all=Object.keys(SPN),got=all.filter(n=>S.chars[n]).length;
  if(CDX&&!SPN[CDX])CDX=null;
  if(CDX){const n=CDX,s=SPN[n],c=RCOL[s.r],own=S.chars[n]||0;
@@ -587,8 +604,9 @@ const GIFT={32:{gold:5e4,dia:5e3},34:{gold:1e5,dia:8e3},37:{gold:15e4,gd:1e3},39
  if(l===31){for(let i=0;i<9;i++)S.plots.push(null);const n=NM.SSR[Math.floor(Math.random()*NM.SSR.length)];S.chars[n]=(S.chars[n]||0)+1;m+='獲得 9 塊農田、SSR 角色「'+n+'」、解鎖水果樹'}
  const g=GIFT[l];if(g){S.gold+=g.gold||0;S.dia+=g.dia||0;S.gd+=g.gd||0;m+='獲得等級獎勵'}
  toast(m)}}
-S.st=Object.assign({harv:0,sold:0,fish:0,bug:0,frare:0,brare:0,trade:0,order:0,likes:0},S.st||{});
+S.st=Object.assign({qd:0,harv:0,sold:0,fish:0,bug:0,frare:0,brare:0,trade:0,order:0,likes:0},S.st||{});
 if(!DEV){S.off=0;S.sx=''}
+S.qd=S.qd||null;
 S.dex=S.dex||{};S.ach=S.ach||{};S.bugT=S.bugT||{t:0};S.show=S.show||{F:[],B:[]};S.tr=S.tr||null;S.ord=S.ord||{d:'',done:[]};S.sx=S.sx||'';
 
 /* ----- species ----- */
@@ -870,7 +888,7 @@ function refreshFarm(){save();drawTop();$('seeds').innerHTML=seedsHTML();setGrid
 function draw(){save();drawTop();$('screen').innerHTML=SC[cur.s]();if(cur.s==='farm')initFarm();if(cur.s==='friends')frInit();if(cur.s==='trade'){trAsk();trLists()}drawModal()}
 if(!S.intro){S.intro=1;S.pend.push(1)}
 lvCheck();draw();
-setInterval(()=>{if(cur.s==='farm'){drawTop();setGrid()}else if(cur.s==='ani'){drawTop();$('screen').innerHTML=SC.ani()}else if(cur.s==='feat'&&['fish','pet','bug','treasure','bank'].includes(cur.a)){$('screen').innerHTML=SC.feat()}},1000);
+setInterval(()=>{if(cur.s==='farm'){drawTop();setGrid()}else if(cur.s==='ani'){drawTop();$('screen').innerHTML=SC.ani()}else if(cur.s==='feat'&&['fish','pet','bug','treasure','bank','quest'].includes(cur.a)){$('screen').innerHTML=SC.feat()}},1000);
 setInterval(()=>{if(cur.s==='farm')walkTick()},1700);
 </script>
 <script type="module">
