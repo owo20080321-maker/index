@@ -195,7 +195,7 @@ const needFarm=n=>Math.max(10,r10(60*Math.pow(n,1.6)*ez(n)*(n<=30?.35:1))),needF
 let S={gold:50000,dia:20000,gd:0,fl:1,rl:1,fe:0,re:0,rw:1,plots:Array(9).fill(null),bag:{seed_wheat:10},ani:{chicken:{t:Date.now(),n:3}},day:'',buys:0,tut:0,off:0,ci:{last:'',n:0},pend:[],intro:0};
 try{const x=localStorage.getItem(KEY);if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 let cur={s:'home',a:null},sel='wheat',cart={};
-const VER='2.3.0',DEV=/[?&]dev=1/.test(location.search);
+const VER='2.4.0',DEV=/[?&]dev=1/.test(location.search);
 const now=()=>Date.now()+S.off,pl=()=>Math.min(S.fl,S.rl),today=()=>new Date().toDateString();
 const bag=k=>S.bag[k]||0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -303,8 +303,8 @@ home(){
  const L=pl();
  const tiles=[['farm','sprout','農場'],['inv','inv','倉庫'],['shop','cart','聆聆販賣鋪'],['sell','bag','我的販賣鋪'],['ani','chicken','動物'],['quest','clip','新手任務'],['checkin','cal','每日簽到'],['profile','fairy','個人檔案'],['friends','star','好友'],['ach','trophy','成就']]
   .map(t=>`<button class="tile" onclick="go('${t[0]}')"><span class="em">${I(t[1],40)}</span>${t[2]}</button>`).join('')
-  +FEAT.map(f=>`<button class="tile ${L<f.lv?'lock':''}" onclick="go('feat','${f.id}')"><span class="em">${I(L<f.lv?'lock':f.e,40)}</span>${f.n}<small>Lv.${f.lv}</small></button>`).join('');
- return `<div class="split"><div class="card">${LL(120)}<div id="bubble">${TUT[Math.min(S.tut,4)]}</div></div><div class="card"><div class="tiles">${tiles}</div></div></div>`},
+  +FEAT.map(f=>`<button class="tile ${L<f.lv?'lock':''}" onclick="go('feat','${f.id}')"><span class="em">${I(L<f.lv?'lock':f.e,40)}</span>${f.n}<small>${f.tag||'Lv.'+f.lv}</small></button>`).join('');
+ return `<div class="split"><div class="card">${LL(120)}<div id="bubble">${TUT[Math.min(S.tut,4)]}</div>${bgMini()}</div><div class="card"><div class="tiles">${tiles}</div></div></div>`},
 farm(){
  return `<div class="head"><button class="ghost" onclick="go('home')">← 返回</button><h2>農場</h2><button onclick="harvestAll()">一鍵收成</button><button class="ghost" onclick="plantAll()">一鍵種植</button><button class="ghost" onclick="PREV=!PREV;draw()">${PREV?'關閉預覽':'預覽寵物、角色、居民'}</button></div><div class="seeds" id="seeds"></div><div id="farm"><div id="fland"><div id="grid"></div></div><div id="pens"></div><div id="roam" class="lay"></div><div id="resign" style="display:${pl()>=22||PREV?'block':'none'}">${I('house',14)}居民區 ›</div></div>`},
 inv(){
@@ -473,7 +473,7 @@ function ensureQ(){if(pl()<9)return;const q=S.qd=S.qd||{ds:-1,ws:-1,dq:[],wq:[],
 function qProg(w,i){const q=S.qd,x=(w==='w'?q.wq:q.dq)[i],b=(w==='w'?q.wb:q.db)[x.k]||0;return Math.max(0,Math.min(x.t,(S.st[x.k]||0)-b))}
 function qRew(w,x){return w==='w'?{g:(x.i+1)*(3000+pl()*150),gd:(x.i+1)*150}:{g:(x.i+1)*(100+pl()*5),gd:0}}
 function qClaim(w,i){ensureQ();const q=S.qd,x=(w==='w'?q.wq:q.dq)[i],c=w==='w'?q.wc:q.dc;if(!x||c.includes(i)||qProg(w,i)<x.t)return;const r=qRew(w,x);S.gold+=r.g;S.gd+=r.gd;c.push(i);if(w==='d')S.st.qd++;addR(Math.ceil(hx()/2));toast('任務完成！金幣 +'+r.g.toLocaleString()+(r.gd?'，金鑽石 +'+r.gd:''));draw()}
-setInterval(ensureQ,5000);
+setInterval(()=>{ensureQ();bgEnsure()},5000);
 function drop(){if(Math.random()<.3)add(['wood','stone','iron_ore'][Math.floor(Math.random()*3)],1)}
 function care(){S.care=now()+432e5;S.pcd=today();toast('貓咪開始照顧農場');draw()}
 function autoCare(){let ch=0;S.plots.forEach((p,i)=>{if(p&&now()-p.t>=CROPS[p.c].min*60000){add(p.c,3);add('seed_'+p.c,2);S.st.harv+=3;S.plots[i]=null;addR(hx());addF(hx());drop();ch=1;if(bag('seed_'+sel)>0){add('seed_'+sel,-1);S.plots[i]={c:sel,t:now()};S.st.plant++}}});
@@ -768,6 +768,56 @@ Object.assign(SCF,{zone2(){const z=z2Get(),t=now(),cs=Object.keys(CROPS).filter(
  const cells=z.p.map((p,i)=>{if(!p)return `<div onclick="z2Plant(${i})" style="background:#e9d3b0;border-radius:10px;height:62px;display:flex;align-items:center;justify-content:center;color:#a98;cursor:pointer">+</div>`;const c=CROPS[p.c],left=c.min*60000-(t-p.t),ok=left<=0;return `<div onclick="z2Harv(${i})" style="background:${ok?'#fff5d6':'#e9d3b0'};border:2px solid ${ok?'#f5a000':'transparent'};border-radius:10px;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;cursor:pointer">${I(ok?p.c:'seed_'+p.c,30)}${ok?'可收成':fmt(left)}</div>`}).join('');
  const chips=cs.map(k=>`<div class="seed ${z.sel===k?'on':''}" onclick="z2Sel('${k}')">${I('seed_'+k,18)} ${IT[k].n} <small>×${bag('seed_'+k)}</small></div>`).join('');
  return backBtn('第二農區')+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-height:300px;overflow:auto">${cells}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button onclick="z2All()">一鍵收成＋補種</button><button class="ghost" onclick="z2Exp()">擴充 9 塊（木材、石頭、鐵礦石各 40）</button></div></div><div class="card"><b>選擇要種的作物</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${chips}</div><div style="font-size:12px">第二農區每塊收成 <b>5</b> 個作物、掉 <b>3</b> 個種子（原本農場是 3 個、2 個）。目前 ${z.p.length} 塊，最多 54 塊。</div></div></div>`}});
+
+/* ===== v2.4：賓果活動（Lv12，半個月換一張）、第三農地 ===== */
+const BGP=[{k:'harv',n:'收成作物',lv:9,t:[500,1200,2500,5000,8000]},{k:'sold',n:'賣出物品',lv:9,t:[500,1200,2500,5000,8000]},{k:'plant',n:'種下作物',lv:9,t:[300,700,1500,3000,5000]},{k:'craft',n:'製作物品',lv:9,t:[100,250,500,1000,2000]},{k:'ani',n:'收動物產物',lv:9,t:[60,150,300,600,1000]},{k:'qd',n:'領每日任務獎勵',lv:9,t:[60,120,250,400,600]},{k:'pull',n:'抽角色',lv:13,t:[20,50,100,200,300]},{k:'fish',n:'釣到魚',lv:20,t:[120,300,600,1200,2000]},{k:'order',n:'完成訂單',lv:22,t:[20,50,100,200,300]},{k:'bug',n:'抓到昆蟲',lv:33,t:[200,500,1000,2000,4000]}];
+const BGL=[[0,1,2,3,4],[5,6,7,8,9],[10,11,12,13,14],[15,16,17,18,19],[20,21,22,23,24],[0,5,10,15,20],[1,6,11,16,21],[2,7,12,17,22],[3,8,13,18,23],[4,9,14,19,24],[0,6,12,18,24],[4,8,12,16,20]];
+const BGMS=['feed_basic','nail','cement','paint','wood','stone','iron_ore'];
+const BGD=15*864e5;
+function bgPeriod(){return Math.floor((now()+8*36e5)/BGD)}
+function bgGen(ps){let s=ps*9973+17;const r=()=>{s=(s*1103515245+12345)%2147483648;return s/2147483648},L=pl(),pairs=[];
+ BGP.filter(q=>q.lv<=L).forEach(q=>q.t.forEach((t,i)=>pairs.push({k:q.k,i,t})));
+ for(let i=pairs.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pairs[i],pairs[j]]=[pairs[j],pairs[i]]}
+ const cnt={},out=[];pairs.forEach(x=>{if(out.length<25&&(cnt[x.k]||0)<5){cnt[x.k]=(cnt[x.k]||0)+1;out.push(x)}});
+ pairs.forEach(x=>{if(out.length<25&&!out.includes(x))out.push(x)});
+ for(let i=out.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[out[i],out[j]]=[out[j],out[i]]}return out}
+function bgEnsure(){if(pl()<12)return null;const ps=bgPeriod();if(!S.bg||S.bg.ps!==ps){S.bg={ps,t:bgGen(ps),b:Object.assign({},S.st),ln:[],full:0}}return S.bg}
+function bgDone(i){const g=S.bg,x=g.t[i];return (S.st[x.k]||0)-(g.b[x.k]||0)>=x.t}
+function bgProg(i){const g=S.bg,x=g.t[i];return Math.min(x.t,Math.max(0,(S.st[x.k]||0)-(g.b[x.k]||0)))}
+function bgLineOk(l){return BGL[l].every(bgDone)}
+function bgCount(){let n=0;for(let l=0;l<12;l++)if(bgLineOk(l))n++;return n}
+function bgMats(total){const ms=BGMS.concat(pl()>=50?NEWM:[]),w=ms.map(()=>.3+Math.random()),sw=w.reduce((a,b)=>a+b,0),free=Math.max(0,whCap()-whUsed()),give=Math.min(total,free),out=[];let used=0;
+ ms.forEach((k,i)=>{const q=i===ms.length-1?give-used:Math.floor(give*w[i]/sw);used+=q;if(q>0){add(k,q);out.push(IT[k].n+' ×'+q.toLocaleString())}});
+ const rest=total-give;if(rest>0){S.gold+=rest;out.push('倉庫放不下，改成金幣 '+rest.toLocaleString())}return out.join('、')}
+function bgClaim(l){const g=bgEnsure();if(!g||g.ln.includes(l)||!bgLineOk(l))return;g.ln.push(l);const t=bgMats(100000);toast('賓果連線！獲得 '+t);draw()}
+function bgClaimAll(){const g=bgEnsure();if(!g)return;let n=0;for(let l=0;l<12;l++)if(!g.ln.includes(l)&&bgLineOk(l)){g.ln.push(l);bgMats(100000);n++}toast(n?'領取 '+n+' 條連線獎勵，素材 '+(n*10)+' 萬個':'沒有可領的連線');draw()}
+function bgFull(){const g=bgEnsure();if(!g||g.full||bgCount()<12&&!g.t.every((_,i)=>bgDone(i)))return;if(!g.t.every((_,i)=>bgDone(i)))return;g.full=1;let m='';
+ if(!S.z3){S.z3={p:Array(30).fill(null),sel:'wheat'};z3Tile();m='解鎖第三農地（30 塊）！'}else if(S.z3.p.length<90){for(let i=0;i<30;i++)S.z3.p.push(null);m='第三農地擴充 30 塊（目前 '+S.z3.p.length+' 塊）！'}else{bgMats(300000);m='第三農地已達 90 塊，改送素材 30 萬個！'}
+ toast('賓果整圖完成！'+m);draw()}
+function bgLineText(){const g=S.bg;return g?g.ln.length:0}
+/* 首頁迷你賓果 */
+function bgMini(){const g=bgEnsure();if(!g)return '';const n=bgCount(),dn=g.t.filter((_,i)=>bgDone(i)).length;
+ return `<div onclick="go('feat','bingo')" style="margin-top:6px;background:#fff;border-radius:14px;padding:6px 8px;cursor:pointer"><div style="font-size:11px;font-weight:700;margin-bottom:3px">每日賓果　<span style="color:#ff5f87">${n} 連線</span>　<small>${dn}/25</small></div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:2px">${g.t.map((_,i)=>`<div style="height:12px;border-radius:3px;background:${bgDone(i)?'#5bc77a':'#eadfcf'}"></div>`).join('')}</div></div>`}
+FEAT.push({id:'bingo',n:'每日賓果',e:'clip',lv:12,d:'每半個月換一張賓果盤，完成任務連成線可以領 10 萬素材，整張完成可以解鎖或擴充第三農地（最多 90 塊農田）。'});
+function z3Tile(){if(S.z3&&!FEAT.find(f=>f.id==='zone3')){FEAT.push({id:'zone3',n:'第三農地',e:'map',lv:12,tag:'賓果獎勵',d:'賓果整圖獎勵的專屬農地，最多可以放 90 塊農田，每塊收成 6 個作物、掉 4 個種子。'});FEAT.sort((a,b)=>a.lv-b.lv)}}
+z3Tile();FEAT.sort((a,b)=>a.lv-b.lv);
+function z3Act(a,x){const z=S.z3;if(!z)return;
+ if(a==='sel'){z.sel=x;return draw()}
+ if(a==='plant'||a==='harv'){const p=z.p[x];if(!p){const k='seed_'+z.sel;if(bag(k)<1)return toast('沒有種子了，去聆聆販賣鋪買吧');add(k,-1);z.p[x]={c:z.sel,t:now()};S.st.plant++;return draw()}if(whFull())return WHW();if(!z3H(x))return toast('還沒熟喔');return draw()}
+ if(a==='all'){if(whFull())return WHW();let n=0,m=0;z.p.forEach((p,i)=>{if(p&&z3H(i))n++;if(!z.p[i]&&bag('seed_'+z.sel)>0){add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++;m++}});toast(`收成 ${n} 塊、種下 ${m} 塊`);draw()}}
+function z3H(i){const z=S.z3,p=z.p[i];if(!p)return 0;const c=CROPS[p.c];if(now()-p.t<c.min*60000)return 0;add(p.c,6);add('seed_'+p.c,4);S.st.harv+=6;z.p[i]=c.tree?{c:p.c,t:now()}:null;addR(hx());addF(hx());drop();return 1}
+Object.assign(SCF,{zone3(){const z=S.z3;if(!z)return backBtn('第三農地')+'<div class="card fill">完成一次賓果整圖就能解鎖。</div>';const t=now(),cs=Object.keys(CROPS).filter(k=>CROPS[k].lv<=pl());
+ const cells=z.p.map((p,i)=>{if(!p)return `<div onclick="z3Act('plant',${i})" style="background:#e9d3b0;border-radius:8px;height:54px;display:flex;align-items:center;justify-content:center;color:#a98;cursor:pointer">+</div>`;const c=CROPS[p.c],left=c.min*60000-(t-p.t),ok=left<=0;return `<div onclick="z3Act('harv',${i})" style="background:${ok?'#fff5d6':'#e9d3b0'};border:2px solid ${ok?'#f5a000':'transparent'};border-radius:8px;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px;cursor:pointer">${I(ok?p.c:'seed_'+p.c,26)}${ok?'可收成':fmt(left)}</div>`}).join('');
+ const chips=cs.map(k=>`<div class="seed ${z.sel===k?'on':''}" onclick="z3Act('sel','${k}')">${I('seed_'+k,18)} ${IT[k].n} <small>×${bag('seed_'+k)}</small></div>`).join('');
+ return backBtn('第三農地')+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(8,1fr);gap:4px;max-height:300px;overflow:auto">${cells}</div><div style="margin-top:8px"><button onclick="z3Act('all')">一鍵收成＋補種</button></div></div><div class="card"><b>選擇要種的作物</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${chips}</div><div style="font-size:12px">每塊收成 <b>6</b> 個作物、掉 <b>4</b> 個種子。目前 ${z.p.length} 塊，最多 90 塊（賓果整圖可以再擴充）。</div></div></div>`}});
+/* 賓果畫面 */
+Object.assign(SCF,{bingo(){const g=bgEnsure();if(!g)return backBtn('每日賓果')+'<div class="card fill">Lv.12 解鎖</div>';const t=now(),left=(g.ps+1)*BGD-8*36e5-t,n=bgCount(),all=g.t.every((_,i)=>bgDone(i));
+ const nm=k=>BGP.find(q=>q.k===k).n;
+ const cells=g.t.map((x,i)=>{const d=bgDone(i),p=bgProg(i);return `<div style="background:${d?'#c8f0d2':'#fff'};border:2px solid ${d?'#5bc77a':'#eadfcf'};border-radius:8px;padding:2px;text-align:center;font-size:9px;line-height:1.25;display:flex;flex-direction:column;justify-content:center;min-height:50px"><b>${nm(x.k)}</b>${x.t.toLocaleString()}<span style="color:${d?'#2e9b4e':'#8a7b6a'}">${d?'完成':p.toLocaleString()}</span></div>`}).join('');
+ const rd=[];for(let l=0;l<12;l++)if(bgLineOk(l)&&!g.ln.includes(l))rd.push(l);
+ return backBtn('每日賓果')+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px">${cells}</div></div><div class="card"><div style="font-size:12px;margin-bottom:6px">這張賓果盤還有 <b>${fmtD(left)}</b> 換新（每半個月換一次）。</div>
+ <div>已連線 <b>${n}</b>／12 條，已領 ${g.ln.length} 條<br><small>每條線 = 隨機素材 10 萬個</small></div><div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button ${rd.length?'':'disabled'} onclick="bgClaimAll()">領取連線獎勵${rd.length?'（'+rd.length+'）':''}</button></div>
+ <div style="border-top:1px solid #eadfcf;padding-top:6px">整圖完成：${g.t.filter((_,i)=>bgDone(i)).length}／25　${g.full?'<b style="color:#2e9b4e">已領取</b>':''}<br><small>${S.z3?'第三農地目前 '+S.z3.p.length+' 塊，每次整圖 +30 塊，最多 90 塊':'整圖完成解鎖第三農地，每次整圖 +30 塊，最多 90 塊農田'}</small><div style="margin-top:6px"><button ${all&&!g.full?'':'disabled'} onclick="bgFull()">${g.full?'已領取':'領取整圖獎勵'}</button></div></div></div></div>`}});
 
 S.st=Object.assign({plant:0,craft:0,ani:0,pull:0,qd:0,harv:0,sold:0,fish:0,bug:0,frare:0,brare:0,trade:0,order:0,likes:0},S.st||{});
 if(!DEV){S.off=0;S.sx=''}
