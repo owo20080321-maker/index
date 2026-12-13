@@ -197,7 +197,7 @@ const qm=()=>{const L=pl();return L<=50?1:1+(L-50)/100};
 let S={gold:50000,dia:20000,gd:0,fl:1,rl:1,fe:0,re:0,rw:1,plots:Array(9).fill(null),bag:{seed_wheat:10},ani:{chicken:{t:Date.now(),n:3}},day:'',buys:0,tut:0,off:0,ci:{last:'',n:0},pend:[],intro:0};
 try{const x=localStorage.getItem(KEY);if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 let cur={s:'home',a:null},sel='wheat',cart={};
-const VER='3.2.0',DEV=/[?&]dev=1/.test(location.search);
+const VER='3.3.0',DEV=/[?&]dev=1/.test(location.search);
 const now=()=>Date.now()+S.off,pl=()=>Math.min(S.fl,S.rl),today=()=>new Date().toDateString();
 const bag=k=>S.bag[k]||0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -257,7 +257,7 @@ function collect(k){
 const maxN=k=>Math.min(...Object.entries(REC[k]).map(([x,n])=>Math.floor(bag(x)/n)));
 function mkN(k){const n=maxN(k);if(n<1)return 0;Object.entries(REC[k]).forEach(([x,q])=>add(x,-q*n));add(k,n);S.st.craft+=n;addF(3*n);return n}
 function mkMax(k){const n=mkN(k);if(!n)return toast('材料不夠');toast(IT[k].n+' ×'+n+' 完成！');draw()}
-function mkAll(){const out=[];Object.keys(MKS[cur.a].r).forEach(k=>{const n=mkN(k);if(n)out.push(IT[k].n+'×'+n)});toast(out.length?'一鍵製作：'+out.join('、'):'材料不夠');draw()}
+function mkAll(){const out=[];mkKeys(cur.a).forEach(k=>{const n=mkN(k);if(n)out.push(IT[k].n+'×'+n)});toast(out.length?'一鍵製作：'+out.join('、'):'材料不夠');draw()}
 function mk(k){const nd=Object.entries(REC[k]);if(!nd.every(([x,n])=>bag(x)>=n))return toast('材料不夠');nd.forEach(([x,n])=>add(x,-n));add(k,1);S.st.craft++;addF(3);toast(IT[k].n+' 完成！');draw()}
 function sell(k){
  const q=bag(k);if(!q)return;
@@ -344,9 +344,9 @@ profile(){const p=S.prof;
 friends(){
  return backBtn('好友')+`<div class="card fill"><div style="display:flex;gap:6px"><input id="fq" placeholder="輸入 ID 或名稱搜尋"><button onclick="fsearch()">搜尋</button></div><div id="fres" style="margin-top:8px"></div><div id="flist" style="margin-top:8px">${DBH?'載入中…':'請先 <button onclick="fbLogin()">用 Google 登入</button>'}</div></div>`},
 juice(){
- const rows=Object.keys(MKS[cur.a].r).map(k=>{const nd=Object.entries(MKS[cur.a].r[k]),ok=nd.every(([x,n])=>bag(x)>=n);
+ const rows=mkKeys(cur.a).map(k=>{const nd=Object.entries(MKS[cur.a].r[k]),ok=nd.every(([x,n])=>bag(x)>=n);
   return `<div class="row">${ico(k)}<span class="g"><b>${IT[k].n}</b> ×${bag(k)}<br>${nd.map(([x,n])=>`${I(IT[x].e,20)}${bag(x)}/${n}`).join(' ')}　賣 ${IT[k].sell} ${I('coin',16)}</span><button ${ok?'':'disabled'} onclick="mk('${k}')">製作</button><button class="ghost" ${ok?'':'disabled'} onclick="mkMax('${k}')">全部製作${ok?' ×'+maxN(k):''}</button></div>`}).join('');
- return backBtn(MKS[cur.a].t)+`<div class="split"><div class="card">${LL(110)}<div id="bubble">${MKS[cur.a].say}</div></div><div class="card"><div style="margin-bottom:6px"><button onclick="mkAll()">一鍵全部製作</button></div>${rows}</div></div>`},
+ return backBtn(MKS[cur.a].t)+`<div class="split"><div class="card">${LL(110)}<div id="bubble">${MKS[cur.a].say}</div></div><div class="card"><div style="margin-bottom:6px"><button onclick="mkAll()">一鍵全部製作</button></div>${rows}${mkNext(cur.a)}</div></div>`},
 feat(){
  const f=FEAT.find(x=>x.id===cur.a),ok=pl()>=f.lv;if(MKS[f.id]&&ok)return SC.juice();if(ok&&SCF[f.id])return SCF[f.id]();
  return backBtn(f.n)+`<div class="card fill center"><div class="big">${I(ok?f.e:'lock',64)}</div><b style="font-size:18px">${f.n}</b><br>${f.d}<br>${ok?'已解鎖！這個功能的畫面之後會做。':'Lv.'+f.lv+' 解鎖，你現在是 Lv.'+pl()+'。'}</div>`}
@@ -677,9 +677,9 @@ Object.keys(FLO).forEach(k=>{const f=FLO[k];G[k]=FLW(f[1],f[2]);G['seed_'+k]=PK(
 FEAT.push({id:'train',n:'火車訂單',e:'train',lv:33,d:'火車會隨機要 4 樣東西，送齊就能領大獎，等級越高要的東西越難。'},{id:'plane',n:'飛機訂單',e:'plane',lv:35,d:'飛機訂單和火車一樣要 4 樣東西，但獎勵更豐厚。'},{id:'hsr',n:'高鐵訂單',e:'hsr',lv:36,d:'高鐵訂單要的東西更多，獎勵也最好。'},{id:'flower',n:'種花區',e:'flower',lv:40,d:'專屬的花田，可以種玫瑰、鬱金香、向日葵、薰衣草和百合，花的賣價很高。'});
 FEAT.sort((a,b)=>a.lv-b.lv);
 /* ---- 交通訂單 ---- */
-const VEH={train:{n:'火車',cd:6e5,m:1.4,dm:1},plane:{n:'飛機',cd:12e5,m:1.7,dm:2},hsr:{n:'高鐵',cd:18e5,m:2,dm:3}};
+const VEH={train:{n:'火車',cd:9e5,m:1.4,dm:1},plane:{n:'飛機',cd:9e5,m:1.7,dm:2},hsr:{n:'高鐵',cd:9e5,m:2,dm:3}};
 function availIt(){const L=pl(),o=new Set(['wheat']);if(L>=2)o.add('corn');for(const k in ANI)if(L>=ANI[k].lv)o.add(ANI[k].p);for(const k in CROPS)if(CROPS[k].lv<=L&&k!=='wheat')o.add(k);
- for(const id in MKS){const f=FEAT.find(x=>x.id===id);if(f&&f.lv<=L)Object.keys(MKS[id].r).forEach(x=>o.add(x))}
+ for(const id in MKS){const f=FEAT.find(x=>x.id===id);if(f&&f.lv<=L)mkKeys(id).forEach(x=>o.add(x))}
  if(L>=40)Object.keys(FLO).forEach(k=>o.add(k));CHD.forEach(c=>{c.crops.forEach(x=>{if(x.lv<=L)o.add(x.id)});c.ani.forEach(x=>{if(x.lv<=L)o.add(x.pid)})});return [...o].filter(k=>IT[k]&&IT[k].sell)}
 function vGen(id){if(VEH[id].ck!==undefined)return cvGen(id);const V=VEH[id],L=pl(),pool=availIt().sort((a,b)=>IT[a].sell-IT[b].sell),n=pool.length,out=[],lo=Math.min(n-4,Math.floor(n*Math.min(.5,L/80)));
  const cand=pool.slice(Math.max(0,lo)).concat(pool.slice(0,Math.max(0,lo)));const pick=cand.slice();while(out.length<4&&pick.length){const i=Math.floor(Math.random()*pick.length),k=pick.splice(i,1)[0],tv=(500+L*140)*V.dm*(.6+Math.random()*.8);out.push([k,Math.max(1,Math.min(80,Math.round(tv/IT[k].sell)))])}
@@ -1083,6 +1083,16 @@ function bkIn(){const v=($('bkin').value||'').trim();try{const o=JSON.parse(deco
 FEAT.push({id:'backup',n:'存檔備份',e:'scroll',lv:1,d:'把存檔變成一串文字備份起來，換手機、換瀏覽器或清除資料後可以貼回來繼續玩。'});
 FEAT.sort((a,b)=>a.lv-b.lv);
 Object.assign(SCF,{backup(){return backBtn('存檔備份')+`<div class="card fill"><b>匯出</b><div style="font-size:12px;margin:4px 0">按「複製」後貼到備忘錄保存。</div><textarea id="bkta" readonly style="width:100%;height:80px;font-size:10px">${bkOut()}</textarea><button onclick="bkCopy()">複製存檔文字</button><hr><b>匯入</b><div style="font-size:12px;margin:4px 0">貼上之前複製的存檔文字，會覆蓋目前的存檔。</div><textarea id="bkin" style="width:100%;height:80px;font-size:10px"></textarea><button class="ghost" onclick="bkIn()">匯入並重新載入</button></div>`}});
+
+/* ===== v3.3：每間店每升 3 級多一個新配方 ===== */
+const MKP=['精緻','豪華','特製','限定','珍藏','傳說','神話','夢幻','星耀','永恆','至尊','創世'];
+function mkKeys(id){const m=MKS[id],L=pl();return Object.keys(m.r).filter(k=>!m.un||m.un[k]===undefined||m.un[k]<=L)}
+function mkNext(id){const m=MKS[id];if(!m.un)return '';const nx=Object.values(m.un).filter(v=>v>pl()).sort((a,b)=>a-b)[0];return nx?`<div style="font-size:12px;margin-top:8px;color:#8a7b6a">下一個新配方：Lv.${nx} 解鎖</div>`:`<div style="font-size:12px;margin-top:8px;color:#8a7b6a">這間店的配方都解鎖了</div>`}
+Object.keys(MKS).forEach(id=>{const f=FEAT.find(x=>x.id===id);if(!f)return;const m=MKS[id],base=Object.keys(m.r).filter(k=>IT[k]&&IT[k].sell);if(!base.length)return;m.un={};
+ for(let i=0;i<36;i++){const b=base[i%base.length],nid=id+'_e'+i,ro=['','Ⅱ','Ⅲ'][Math.floor(i/12)],rec={};
+  Object.entries(m.r[b]).forEach(([x,q])=>{rec[x]=Math.ceil(q*(1.5+i*.1))});rec[b]=(rec[b]||0)+1;
+  G[nid]=(G[b]||'')+'<path d="M38 4L40 9L45 10L41 13L42 18L38 15L34 18L35 13L31 10L36 9Z" fill="#ffd34d" stroke="#e0a000" stroke-width="1"/>';
+  IT[nid]={n:MKP[i%12]+ro+IT[b].n,e:nid,sell:Math.round(IT[b].sell*(2.6+.2*i)),leg:1};m.r[nid]=rec;REC[nid]=rec;m.un[nid]=f.lv+3*(i+1)}});
 
 S.st=Object.assign({plant:0,craft:0,ani:0,pull:0,qd:0,harv:0,sold:0,fish:0,bug:0,frare:0,brare:0,trade:0,order:0,likes:0},S.st||{});
 if(!DEV){S.off=0;S.sx=''}
