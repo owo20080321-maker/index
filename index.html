@@ -188,14 +188,16 @@ const FEAT=[
  {id:'bank',n:'銀行',e:'bank',lv:17,d:'定存金幣、鑽石、金鑽石，存滿有獎勵。'},
  {id:'fish',n:'出海釣魚',e:'fish',lv:20,d:'出海釣魚，魚還可以交配生魚蛋。'}];
 const CHECKIN=[{gold:5000},{item:'seed_wheat',qty:20},{dia:100},{gold:10000},{item:'feed_basic',qty:20},{dia:200},{gold:20000,dia:300}];
-const MAXLV=50,KEY='wanfarm_v2';
+const MAXLV=1000,KEY='wanfarm_v2';
 const r10=x=>Math.round(x/10)*10;
 const ez=n=>Math.min(1,.3+.7*n/15);
-const needFarm=n=>Math.max(10,r10(60*Math.pow(n,1.6)*ez(n)*(n<=30?.35:1))),needFarmer=n=>Math.max(10,r10(100*Math.pow(n,1.8)*ez(n)*(n<=30?.35:1)));
+const nf0=n=>Math.max(10,r10(60*Math.pow(n,1.6)*ez(n)*(n<=30?.35:1))),nr0=n=>Math.max(10,r10(100*Math.pow(n,1.8)*ez(n)*(n<=30?.35:1)));
+const needFarm=n=>n<=50?nf0(n):r10(nf0(50)*(n/50)*(1+(n-50)/600)),needFarmer=n=>n<=50?nr0(n):r10(nr0(50)*(n/50)*(1+(n-50)/600));
+const qm=()=>{const L=pl();return L<=50?1:1+(L-50)/100};
 let S={gold:50000,dia:20000,gd:0,fl:1,rl:1,fe:0,re:0,rw:1,plots:Array(9).fill(null),bag:{seed_wheat:10},ani:{chicken:{t:Date.now(),n:3}},day:'',buys:0,tut:0,off:0,ci:{last:'',n:0},pend:[],intro:0};
 try{const x=localStorage.getItem(KEY);if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 let cur={s:'home',a:null},sel='wheat',cart={};
-const VER='2.4.0',DEV=/[?&]dev=1/.test(location.search);
+const VER='3.0.0',DEV=/[?&]dev=1/.test(location.search);
 const now=()=>Date.now()+S.off,pl=()=>Math.min(S.fl,S.rl),today=()=>new Date().toDateString();
 const bag=k=>S.bag[k]||0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -232,9 +234,9 @@ function drawModal(){
  const m=document.getElementById('modal'),l=S.pend[0],L=l&&lesson(l);
  if(!L){m.innerHTML='';return}
  m.innerHTML=`<div class="ov"><div class="dlg">${LL(110)}<div style="flex:1"><div class="bub">${L.m}</div><div class="btns"><button class="ghost" onclick="closeL()">知道了</button>${L.go?`<button onclick="closeL('${L.go}')">${L.b}</button>`:''}</div></div></div></div>`}
-const addF=n=>{S.fe+=n;lvCheck()},addR=n=>{S.re+=n;lvCheck()};
+const addF=n=>{S.fe+=Math.round(n*xpMul());lvCheck()},addR=n=>{S.re+=Math.round(n*xpMul());lvCheck()};
 function tut(s){if(S.tut===s){S.tut++;if(S.tut===4){S.gold+=1000;addF(60);toast('新手任務完成！金幣+1000')}}}
-const hx=()=>{const L=pl();return L<10?100:L<20?200:500};
+const hx=()=>{const L=pl();return L<10?100:L<20?200:L<=50?500:r10(500*(L/50))};
 function harvestAll(){let n=0;const gain={};S.plots.forEach((p,i)=>{if(!p)return;const c=CROPS[p.c];if(now()-p.t<c.min*60000)return;add(p.c,3);add('seed_'+p.c,2);S.plots[i]=c.tree?{c:p.c,t:now()}:null;S.st.harv+=3;addR(hx());addF(hx());drop();n++;gain[p.c]=(gain[p.c]||0)+1});
  if(!n)return toast('還沒有可以收成的作物');tut(1);toast('一鍵收成 '+n+' 塊：'+Object.entries(gain).map(([k,v])=>IT[k].n+'×'+v*3).join('、'));refreshFarm()}
 function plantAll(){const k='seed_'+sel;let n=0;S.plots.forEach((p,i)=>{if(!p&&bag(k)>0){add(k,-1);S.plots[i]={c:sel,t:now()};n++;S.st.plant++}});
@@ -259,7 +261,7 @@ function mkAll(){const out=[];Object.keys(MKS[cur.a].r).forEach(k=>{const n=mkN(
 function mk(k){const nd=Object.entries(REC[k]);if(!nd.every(([x,n])=>bag(x)>=n))return toast('材料不夠');nd.forEach(([x,n])=>add(x,-n));add(k,1);S.st.craft++;addF(3);toast(IT[k].n+' 完成！');draw()}
 function sell(k){
  const q=bag(k);if(!q)return;
- S.gold+=q*IT[k].sell;S.bag[k]=0;addF(5*q);tut(2);toast(`賣出 ${q} 個，金幣+${q*IT[k].sell}`);draw()
+ const gg=Math.round(q*IT[k].sell*sellMul());S.gold+=gg;S.bag[k]=0;addF(5*q);tut(2);toast(`賣出 ${q} 個，金幣+${gg}`);draw()
 }
 const cartN=()=>Object.values(cart).reduce((a,b)=>a+b,0);
 const cartCost=()=>Object.entries(cart).reduce((a,[k,v])=>a+CROPS[k].seed*v,0);
@@ -303,7 +305,7 @@ home(){
  const L=pl();
  const tiles=[['farm','sprout','農場'],['inv','inv','倉庫'],['shop','cart','聆聆販賣鋪'],['sell','bag','我的販賣鋪'],['ani','chicken','動物'],['quest','clip','新手任務'],['checkin','cal','每日簽到'],['profile','fairy','個人檔案'],['friends','star','好友'],['ach','trophy','成就']]
   .map(t=>`<button class="tile" onclick="go('${t[0]}')"><span class="em">${I(t[1],40)}</span>${t[2]}</button>`).join('')
-  +FEAT.map(f=>`<button class="tile ${L<f.lv?'lock':''}" onclick="go('feat','${f.id}')"><span class="em">${I(L<f.lv?'lock':f.e,40)}</span>${f.n}<small>${f.tag||'Lv.'+f.lv}</small></button>`).join('');
+  +FEAT.filter(f=>!f.hide&&f.lv<=Math.max(60,L+25)).map(f=>`<button class="tile ${L<f.lv?'lock':''}" onclick="go('feat','${f.id}')"><span class="em">${I(L<f.lv?'lock':f.e,40)}</span>${f.n}<small>${f.tag||'Lv.'+f.lv}</small></button>`).join('');
  return `<div class="split"><div class="card">${LL(120)}<div id="bubble">${TUT[Math.min(S.tut,4)]}</div>${bgMini()}</div><div class="card"><div class="tiles">${tiles}</div></div></div>`},
 farm(){
  return `<div class="head"><button class="ghost" onclick="go('home')">← 返回</button><h2>農場</h2><button onclick="harvestAll()">一鍵收成</button><button class="ghost" onclick="plantAll()">一鍵種植</button><button class="ghost" onclick="PREV=!PREV;draw()">${PREV?'關閉預覽':'預覽寵物、角色、居民'}</button></div><div class="seeds" id="seeds"></div><div id="farm"><div id="fland"><div id="grid"></div></div><div id="pens"></div><div id="roam" class="lay"></div><div id="resign" style="display:${pl()>=22||PREV?'block':'none'}">${I('house',14)}居民區 ›</div></div>`},
@@ -338,7 +340,7 @@ checkin(){
   return `<div class="it ${i<n||(i===n&&done)?'zero':''}"><b>第${i+1}天</b>${t}${i<n?'<br>'+I('check',18):''}</div>`}).join('');
  return backBtn('每日簽到')+`<div class="card fill"><div class="items">${rows}</div><div style="margin-top:10px"><button onclick="claim()" ${done?'disabled':''}>${done?'今天已簽到':'簽到領獎'}</button></div></div>`},
 profile(){const p=S.prof;
- return backBtn('個人檔案')+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">${DBH?'已連線，儲存後其他玩家可以搜尋到你':'尚未登入：<button onclick="fbLogin()">用 Google 登入</button>'}</div><div class="row">${I(p.av,56)}<span class="g"><label>名稱<input id="pn" maxlength="12" value="${esc(p.name)}"></label><label>ID（4-12 個英數字）<input id="pi" maxlength="12" value="${esc(p.pid)}"></label></span></div><div style="font-size:12px;margin:6px 0">選頭像</div><div class="items">${AV.map(a=>`<button class="ghost" onclick="pickAv('${a}')">${I(a,34)}</button>`).join('')}</div><div style="margin-top:8px"><button onclick="saveProf()">儲存</button></div></div>`},
+ return backBtn('個人檔案')+`<div class="card fill">${ttHtml()}<div style="font-size:12px;margin-bottom:6px">${DBH?'已連線，儲存後其他玩家可以搜尋到你':'尚未登入：<button onclick="fbLogin()">用 Google 登入</button>'}</div><div class="row">${I(p.av,56)}<span class="g"><label>名稱<input id="pn" maxlength="12" value="${esc(p.name)}"></label><label>ID（4-12 個英數字）<input id="pi" maxlength="12" value="${esc(p.pid)}"></label></span></div><div style="font-size:12px;margin:6px 0">選頭像</div><div class="items">${AV.map(a=>`<button class="ghost" onclick="pickAv('${a}')">${I(a,34)}</button>`).join('')}</div><div style="margin-top:8px"><button onclick="saveProf()">儲存</button></div></div>`},
 friends(){
  return backBtn('好友')+`<div class="card fill"><div style="display:flex;gap:6px"><input id="fq" placeholder="輸入 ID 或名稱搜尋"><button onclick="fsearch()">搜尋</button></div><div id="fres" style="margin-top:8px"></div><div id="flist" style="margin-top:8px">${DBH?'載入中…':'請先 <button onclick="fbLogin()">用 Google 登入</button>'}</div></div>`},
 juice(){
@@ -463,7 +465,7 @@ let CDX=null;
 const QP=[{k:'harv',n:'收成作物',lv:9,d:[9,18,30],w:[300,600,900]},{k:'sold',n:'賣出物品',lv:9,d:[10,20,40],w:[300,600,1000]},{k:'plant',n:'種下作物',lv:9,d:[3,6,10],w:[150,300,500]},{k:'craft',n:'製作物品',lv:9,d:[1,2,4],w:[40,80,150]},{k:'ani',n:'收成動物產物',lv:9,d:[1,2,3],w:[30,60,100]},{k:'fish',n:'釣到魚',lv:20,d:[6,12,18],w:[60,120,200]},{k:'order',n:'完成居民訂單',lv:22,d:[1,2,3],w:[8,14,20]},{k:'bug',n:'抓到昆蟲',lv:33,d:[10,20,30],w:[100,200,350]},{k:'pull',n:'抽角色次數',lv:13,w:[10,20,30]},{k:'qd',n:'領取每日任務獎勵',lv:9,w:[40,70,100]}];
 let QT='d',QSEEN=[0,0];
 function qRng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function qGen(seed,wk){const r=qRng(seed),L=pl(),N=7,pairs=[];QP.filter(q=>q.lv<=L&&(wk?q.w:q.d)).forEach(q=>[0,1,2].forEach(i=>pairs.push({k:q.k,i,t:(wk?q.w:q.d)[i]})));
+function qGen(seed,wk){const r=qRng(seed),L=pl(),N=7,pairs=[];QP.filter(q=>q.lv<=L&&(wk?q.w:q.d)).forEach(q=>[0,1,2].forEach(i=>pairs.push({k:q.k,i,t:Math.round((wk?q.w:q.d)[i]*qm())})));
  for(let i=pairs.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pairs[i],pairs[j]]=[pairs[j],pairs[i]]}
  const out=[],used=new Set();pairs.forEach(x=>{if(out.length<N&&!used.has(x.k)){used.add(x.k);out.push(x)}});pairs.forEach(x=>{if(out.length<N&&!out.includes(x)&&!out.some(y=>y.k===x.k&&y.i===x.i))out.push(x)});return out}
 function qSnap(){return Object.assign({},S.st)}
@@ -475,10 +477,10 @@ function qRew(w,x){return w==='w'?{g:(x.i+1)*(3000+pl()*150),gd:(x.i+1)*150}:{g:
 function qClaim(w,i){ensureQ();const q=S.qd,x=(w==='w'?q.wq:q.dq)[i],c=w==='w'?q.wc:q.dc;if(!x||c.includes(i)||qProg(w,i)<x.t)return;const r=qRew(w,x);S.gold+=r.g;S.gd+=r.gd;c.push(i);if(w==='d')S.st.qd++;addR(Math.ceil(hx()/2));toast('任務完成！金幣 +'+r.g.toLocaleString()+(r.gd?'，金鑽石 +'+r.gd:''));draw()}
 setInterval(()=>{ensureQ();bgEnsure()},5000);
 function drop(){if(Math.random()<.3)add(['wood','stone','iron_ore'][Math.floor(Math.random()*3)],1)}
-function care(){S.care=now()+432e5;S.pcd=today();toast('貓咪開始照顧農場');draw()}
+function care(){S.care=now()+careH()*36e5;S.pcd=today();toast('貓咪開始照顧農場');draw()}
 function autoCare(){let ch=0;S.plots.forEach((p,i)=>{if(p&&now()-p.t>=CROPS[p.c].min*60000){add(p.c,3);add('seed_'+p.c,2);S.st.harv+=3;S.plots[i]=null;addR(hx());addF(hx());drop();ch=1;if(bag('seed_'+sel)>0){add('seed_'+sel,-1);S.plots[i]={c:sel,t:now()};S.st.plant++}}});
  window.AUTO=1;for(const k in S.ani)if(now()-S.ani[k].t>=ANI[k].min*60000){add(ANI[k].p,S.ani[k].n||3);S.ani[k].t=now();S.st.ani++;addR(hx());addF(hx());ch=1}window.AUTO=0;if(ch){if(cur.s==='farm')refreshFarm();else draw()}}
-function pull(){if(S.gd<1000)return;S.gd-=1000;const out=[];for(let i=0;i<10;i++){let x=Math.random()*100,r=RAR[0];for(const e of RAR){if(x<e[1]){r=e;break}x-=e[1]}const n=NM[r[0]][Math.floor(Math.random()*NM[r[0]].length)];const nw=!S.chars[n];S.chars[n]=(S.chars[n]||0)+1;out.push(miniC(n,nw))}S.st.pull+=10;LAST=out.join('');draw()}
+function pull(){if(S.gd<1000)return;S.gd-=1000;const out=[];for(let i=0;i<10;i++){let x=Math.random()*100,r=RAR[0];for(const e of RAR){if(x<e[1]){r=e;break}x-=e[1]}const n=NMU(r[0]).filter(n=>!SPN[n].rbx)[Math.floor(Math.random()*NMU(r[0]).filter(n=>!SPN[n].rbx).length)];const nw=!S.chars[n];S.chars[n]=(S.chars[n]||0)+1;out.push(miniC(n,nw))}S.st.pull+=10;LAST=out.join('');draw()}
 function miniC(n,nw){const s=SPN[n],c=RCOL[s.r];return `<div class="cc r${s.r}" style="--rc:${c[0]};background:linear-gradient(160deg,${c[1]},${c[2]})" onclick="CDX='${n}';go('feat','cdex')">${nw?'<i class="nw">NEW</i>':''}<b style="color:${c[0]}">${RARN[s.r]}</b>${chSvg(n,s.r>=3?58:52)}<span>${n}</span></div>`}
 function expd(){const nd={wood:20,stone:20,iron_ore:10};if(!Object.entries(nd).every(([k,n])=>bag(k)>=n))return toast('材料不夠');for(const k in nd)add(k,-nd[k]);for(let i=0;i<9;i++)S.plots.push(null);toast('農場擴充了 9 塊農田');draw()}
 const BKT=[{n:'3 個月',ms:90*864e5,r:.12},{n:'半年',ms:180*864e5,r:.3},{n:'2 年',ms:730*864e5,r:1.2}],BKA=[1e4,1e5,1e6];let BK={t:0,a:1e4};
@@ -497,19 +499,19 @@ market(){const d=today();if(S.mk.d!==d)S.mk={d,done:[]};const ks=Object.keys(IT)
   return `<div class="row">${ico(k)}<span class="g"><b>${IT[k].n}</b> ×${q}<br>${bag(k)}/${q}　報酬 ${r} ${I('coin',16)}</span><button ${dn||bag(k)<q?'disabled':''} onclick="deliver(${i},'${k}',${q},${r})">${dn?'已完成':'交貨'}</button></div>`}).join('');
  return backBtn('農場市集')+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">今日收購訂單，報酬是一般賣價的 1.5 倍（每天更新）</div>${rows}</div>`},
 pet(){const on=now()<S.care;
- return backBtn('寵物')+`<div class="split"><div class="card center">${I('cat',80)}<br><b>貓咪</b></div><div class="card">每天可以請貓咪免費照顧農場 12 小時：自動收成熟了的作物和動物產物，並用目前選的種子補種。<br><br>${on?'照顧中，剩下 '+fmt(S.care-now()):''}<br><button ${on||S.pcd===today()?'disabled':''} onclick="care()">${S.pcd===today()?'今天已用過':'請貓咪照顧'}</button></div></div>`},
+ return backBtn('寵物')+`<div class="split"><div class="card center">${I('cat',80)}<br><b>貓咪</b></div><div class="card">每天可以請貓咪免費照顧農場 ${careH()} 小時：自動收成熟了的作物和動物產物，並用目前選的種子補種。<br><br>${on?'照顧中，剩下 '+fmt(S.care-now()):''}<br><button ${on||S.pcd===today()?'disabled':''} onclick="care()">${S.pcd===today()?'今天已用過':'請貓咪照顧'}</button></div></div>`},
 gacha(){const got=Object.keys(SPN).filter(n=>S.chars[n]).length;
- return backBtn('抽角色')+`<div class="split"><div class="card center">${I('fairy',80)}<br>${I('spark',16)} 金鑽石 ${S.gd}<br><button class="ghost" style="margin-top:6px" onclick="go('feat','cdex')">角色圖鑑 ${got}／${Object.keys(SPN).length}</button></div><div class="card"><button onclick="pull()" ${S.gd<1000?'disabled':''}>10 連抽（1000 ${I('spark',16)}）</button> ${DEV?`<button class="ghost" onclick="S.gd+=1000;draw()">領測試金鑽石 +1000</button>`:''}${LAST?`<div style="font-size:12px;margin:6px 0">本次抽到（點卡片看圖鑑）</div><div class="ccg">${LAST}</div>`:''}</div></div>`},
+ return backBtn('抽角色')+`<div class="split"><div class="card center">${I('fairy',80)}<br>${I('spark',16)} 金鑽石 ${S.gd}<br><button class="ghost" style="margin-top:6px" onclick="go('feat','cdex')">角色圖鑑 ${got}／${SPNU().length}</button></div><div class="card"><button onclick="pull()" ${S.gd<1000?'disabled':''}>10 連抽（1000 ${I('spark',16)}）</button> ${DEV?`<button class="ghost" onclick="S.gd+=1000;draw()">領測試金鑽石 +1000</button>`:''}${LAST?`<div style="font-size:12px;margin:6px 0">本次抽到（點卡片看圖鑑）</div><div class="ccg">${LAST}</div>`:''}</div></div>`},
 quest(){ensureQ();const q=S.qd;QSEEN=[q.ds,q.ws];const w=QT==='w',L=w?q.wq:q.dq,C=w?q.wc:q.dc,t=now(),next=w?(q.ws+1)*6048e5-8*36e5+4*864e5-t:(q.ds+1)*36e5-t;
  const rows=L.map((x,i)=>{const n=QP.find(p=>p.k===x.k).n,p=qProg(w?'w':'d',i),ok=p>=x.t,dn=C.includes(i),r=qRew(w?'w':'d',x);
   return `<div class="row" style="gap:8px"><div style="flex:1"><b>${n} ${x.t}${x.k==='qd'?' 次':''}</b><div style="height:8px;background:#eadfcf;border-radius:4px;margin:4px 0"><div style="height:8px;width:${p/x.t*100}%;background:${ok?'#5bc77a':'#ffb347'};border-radius:4px"></div></div><span style="font-size:12px">${p}／${x.t}　${I('coin',14)}${r.g.toLocaleString()}${r.gd?' '+I('spark',14)+r.gd:''}</span></div><button ${dn||!ok?'disabled':''} onclick="qClaim('${w?'w':'d'}',${i})">${dn?'已領取':ok?'領取':'進行中'}</button></div>`}).join('');
  return backBtn('每日每週任務')+`<div class="card"><div style="display:flex;gap:6px;margin-bottom:6px"><button class="${w?'ghost':''}" onclick="QT='d';draw()">每日任務</button><button class="${w?'':'ghost'}" onclick="QT='w';draw()">每週任務</button></div><div style="font-size:12px;margin-bottom:6px">${w?'每週一 00:00 刷新，期限一週，每個任務都要在這段時間內完成':'每 1 小時刷新'}，距離下次刷新：<b id="qcd">${fmtD(next)}</b>。刷新後沒領的獎勵會消失。</div>${rows||'沒有可用的任務'}</div>`},
- cdex(){const all=Object.keys(SPN),got=all.filter(n=>S.chars[n]).length;
+ cdex(){const all=SPNU(),got=all.filter(n=>S.chars[n]).length;
  if(CDX&&!SPN[CDX])CDX=null;
  if(CDX){const n=CDX,s=SPN[n],c=RCOL[s.r],own=S.chars[n]||0;
   return backBtn('角色圖鑑').replace(/onclick="[^"]*"/,`onclick="CDX=null;draw()"`)+`<div class="split"><div class="card center cbig r${s.r}" style="--rc:${c[0]};background:linear-gradient(160deg,${c[1]},${c[2]})">${chSvg(n,170,!own)}</div><div class="card"><div style="font-size:20px;font-weight:700">${own?n:'？？？'} <span class="rb" style="background:${c[0]}">${RARN[s.r]}</span></div><div style="margin:6px 0;font-size:13px">${own?s.d:'還沒抽到這位角色，去抽角色試試運氣吧！'}</div><div>擁有：<b>${own}</b> 隻</div>${own?starPanel(n):''}${own&&upNeed(cst(n))&&spare(n)>=upNeed(cst(n))?`<div style="margin-top:6px"><button class="ghost" onclick="upMax('${n}')">盡可能升級</button></div>`:''}</div></div>`}
- const R=RARN[CDR],r=CDR,PS=40,L=NM[R],pages=Math.ceil(L.length/PS);if(CDP>=pages)CDP=0;
- const tabs=RARN.map((x,i)=>`<button class="${i===CDR?'':'ghost'}" style="padding:4px 10px;${i===CDR?'':''}" onclick="CDR=${i};CDP=0;draw()"><span style="color:${i===CDR?'#fff':RCOL[i][0]};font-weight:700">${x}</span> <small>${NM[x].filter(n=>S.chars[n]).length}／${NM[x].length}</small></button>`).join(' ');
+ const R=RARN[CDR],r=CDR,PS=40,L=NMU(R),pages=Math.ceil(L.length/PS);if(CDP>=pages)CDP=0;
+ const tabs=RARN.map((x,i)=>`<button class="${i===CDR?'':'ghost'}" style="padding:4px 10px;${i===CDR?'':''}" onclick="CDR=${i};CDP=0;draw()"><span style="color:${i===CDR?'#fff':RCOL[i][0]};font-weight:700">${x}</span> <small>${NMU(x).filter(n=>S.chars[n]).length}／${NMU(x).length}</small></button>`).join(' ');
  const cards=L.slice(CDP*PS,CDP*PS+PS).map(n=>{const own=S.chars[n],c=RCOL[r];return `<div class="cc r${r}${own?'':' lk'}" style="--rc:${c[0]};background:linear-gradient(160deg,${c[1]},${c[2]})" onclick="CDX='${n}';draw()"><b style="color:${c[0]}">${R}</b>${own?chSvg(n,r>=3?58:52):LKS}<span>${own?n:'？？？'}${own>1?' ×'+own:''}</span>${own?'<div style="line-height:1">'+starsH(n)+'</div>':''}</div>`}).join('');
  const pg=pages>1?`<div style="margin:8px 0;display:flex;gap:6px;align-items:center"><button class="ghost" ${CDP?'':'disabled'} onclick="CDP--;draw()">上一頁</button><span style="font-size:12px">第 ${CDP+1}／${pages} 頁</span><button class="ghost" ${CDP<pages-1?'':'disabled'} onclick="CDP++;draw()">下一頁</button></div>`:'';
  return backBtn('角色圖鑑')+`<div class="card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>已蒐集 ${got}／${all.length}</b><button onclick="upAll()">一鍵升星</button></div><div style="display:flex;gap:4px;flex-wrap:wrap;margin:8px 0">${tabs}</div>${pg}<div class="ccg">${cards}</div>${pages>1?pg:''}</div>`},
@@ -525,7 +527,7 @@ fish(){const f=S.fish,left=f.t+6e5-now();
 setInterval(()=>{if(now()<S.care)autoCare()},2000);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const AV=['fairy','cat','dog','chicken','pig','cow','sheep','alpaca','farmer','farmerf'];
-S.prof=S.prof||{pid:'',name:'',av:'fairy'};
+S.prof=S.prof||{pid:'',name:'',av:'fairy'};S.rb=S.rb||0;
 let DBH=null,UID=null,PL={},FR=[],U1=null,U2=null;
 window.onFbReady=(d,u)=>{DBH=d;UID=u;if(d)v2Listen();if(cur.s==='profile'||cur.s==='friends')draw()};
 function readPf(){const n=$('pn'),i=$('pi');if(n)S.prof.name=n.value.trim();if(i)S.prof.pid=i.value.trim()}
@@ -606,7 +608,7 @@ Object.assign(LES,{
 const GIFT={32:{gold:5e4,dia:5e3},34:{gold:1e5,dia:8e3},37:{gold:15e4,gd:1e3},39:{gold:2e5,dia:2e4,gd:2e3}};
 {const _rw=reward;reward=function(l){_rw(l);let m='升到 '+l+' 級！';
  if(l===30){for(const k in IT)if(!IT[k].sell&&!IT[k].t&&!IT[k].nm)add(k,1e4);m+='所有材料各 10,000'}
- if(l===31){for(let i=0;i<9;i++)S.plots.push(null);const n=NM.SSR[Math.floor(Math.random()*NM.SSR.length)];S.chars[n]=(S.chars[n]||0)+1;m+='獲得 9 塊農田、SSR 角色「'+n+'」、解鎖水果樹'}
+ if(l===31){for(let i=0;i<9;i++)S.plots.push(null);const n=NMU('SSR')[Math.floor(Math.random()*NMU('SSR').length)];S.chars[n]=(S.chars[n]||0)+1;m+='獲得 9 塊農田、SSR 角色「'+n+'」、解鎖水果樹'}
  const g=GIFT[l];if(g){S.gold+=g.gold||0;S.dia+=g.dia||0;S.gd+=g.gd||0;m+='獲得等級獎勵'}
  toast(m)}}
 /* ===== v2.0：100 位新角色、升星、等級獎勵、新店、交通訂單、花田 ===== */
@@ -678,12 +680,12 @@ FEAT.sort((a,b)=>a.lv-b.lv);
 const VEH={train:{n:'火車',cd:6e5,m:1.4,dm:1},plane:{n:'飛機',cd:12e5,m:1.7,dm:2},hsr:{n:'高鐵',cd:18e5,m:2,dm:3}};
 function availIt(){const L=pl(),o=new Set(['wheat']);if(L>=2)o.add('corn');for(const k in ANI)if(L>=ANI[k].lv)o.add(ANI[k].p);for(const k in CROPS)if(CROPS[k].lv<=L&&k!=='wheat')o.add(k);
  for(const id in MKS){const f=FEAT.find(x=>x.id===id);if(f&&f.lv<=L)Object.keys(MKS[id].r).forEach(x=>o.add(x))}
- if(L>=40)Object.keys(FLO).forEach(k=>o.add(k));return [...o].filter(k=>IT[k]&&IT[k].sell)}
-function vGen(id){const V=VEH[id],L=pl(),pool=availIt().sort((a,b)=>IT[a].sell-IT[b].sell),n=pool.length,out=[],lo=Math.min(n-4,Math.floor(n*Math.min(.5,L/80)));
+ if(L>=40)Object.keys(FLO).forEach(k=>o.add(k));CHD.forEach(c=>{c.crops.forEach(x=>{if(x.lv<=L)o.add(x.id)});c.ani.forEach(x=>{if(x.lv<=L)o.add(x.pid)})});return [...o].filter(k=>IT[k]&&IT[k].sell)}
+function vGen(id){if(VEH[id].ck!==undefined)return cvGen(id);const V=VEH[id],L=pl(),pool=availIt().sort((a,b)=>IT[a].sell-IT[b].sell),n=pool.length,out=[],lo=Math.min(n-4,Math.floor(n*Math.min(.5,L/80)));
  const cand=pool.slice(Math.max(0,lo)).concat(pool.slice(0,Math.max(0,lo)));const pick=cand.slice();while(out.length<4&&pick.length){const i=Math.floor(Math.random()*pick.length),k=pick.splice(i,1)[0],tv=(500+L*140)*V.dm*(.6+Math.random()*.8);out.push([k,Math.max(1,Math.min(80,Math.round(tv/IT[k].sell)))])}
  const val=out.reduce((s,[k,q])=>s+IT[k].sell*q,0);return {o:out,g:Math.round(val*V.m/10)*10,d:Math.round(L*V.dm*15),x:Math.round(L*V.dm*6)}}
 function vEnsure(id){S.tx=S.tx||{};const t=S.tx[id];if(!t||!t.o){S.tx[id]=vGen(id);S.tx[id].cd=0}return S.tx[id]}
-function vDo(id){const t=vEnsure(id),V=VEH[id];if(now()<t.cd)return;if(!t.o.every(([k,q])=>bag(k)>=q))return toast('東西還沒湊齊');t.o.forEach(([k,q])=>add(k,-q));S.gold+=t.g;S.dia+=t.d;addR(t.x);addF(t.x);S.st.order++;const g=t.g,d=t.d,bm=matDrop(V.dm*2);S.tx[id]=Object.assign(vGen(id),{cd:now()+V.cd,done:1});toast(V.n+'訂單完成！金幣 +'+g.toLocaleString()+'，鑽石 +'+d+bm);draw()}
+function vDo(id){const t=vEnsure(id),V=VEH[id];if(now()<t.cd)return;if(!t.o.every(([k,q])=>bag(k)>=q))return toast('東西還沒湊齊');t.o.forEach(([k,q])=>add(k,-q));S.gold+=t.g;S.dia+=t.d;addR(t.x);addF(t.x);S.st.order++;const g=t.g,d=t.d,bm=V.ck!==undefined?cMatDrop(V.ck):matDrop(V.dm*2);S.tx[id]=Object.assign(vGen(id),{cd:now()+V.cd,done:1});toast(V.n+'訂單完成！金幣 +'+g.toLocaleString()+'，鑽石 +'+d+bm);draw()}
 function vSkip(id){const V=VEH[id];if(S.gold<500)return toast('金幣不夠');S.gold-=500;S.tx[id]=Object.assign(vGen(id),{cd:0});draw()}
 function vScr(id){const V=VEH[id],t=vEnsure(id),wait=t.cd-now(),ok=t.o.every(([k,q])=>bag(k)>=q);
  const rows=t.o.map(([k,q])=>`<div class="row"><span>${I(IT[k].e,28)} ${IT[k].n}</span><b style="color:${bag(k)>=q?'#2e9b4e':'#d9534f'}">${Math.min(bag(k),q)}／${q}</b></div>`).join('');
@@ -702,11 +704,11 @@ Object.assign(SCF,{flower(){const z=fzGet(),t=now();
  return backBtn('種花區')+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">${cells}</div><div style="margin-top:8px"><button onclick="fzAll()">一鍵收成＋補種</button></div><div style="font-size:12px;margin-top:6px">目前選擇：<b>${FLO[z.sel][0]}</b>。點空地種花，花開了再點一下收成，每次收成 3 朵。</div></div><div class="card"><b>花種子（點名字選擇）</b>${sh}</div></div>`}});
 /* ---- 等級獎勵 ---- */
 const GT={};
-function rgift(l){const L=pl(),B=l>=46?50000:l>=41?30000:10000,T=B+Math.floor(Math.random()*B*.5),mats=['feed_basic','nail','cement','paint','wood','stone','iron_ore'],av=availIt().filter(k=>!MKS.bakery.r[k]||true);
- const prod=av.filter(k=>!REC[k]&&!k.startsWith('seed_')),goods=av.filter(k=>REC[k]);let left=T;const out=[];
- let g=Math.floor(T*(.2+Math.random()*.25));left-=g;
- let m=Math.floor(T*(.15+Math.random()*.2));left-=m;const ms=mats.slice().sort(()=>Math.random()-.5).slice(0,3+Math.floor(Math.random()*3));
- const gn=goods.length?Math.min(Math.floor(T*.03),left):0;left-=gn;
+function rgift(l){const L=pl(),B=l>50?Math.min(1e6,50000+5000*Math.floor((l-50)/5)):l>=46?50000:l>=41?30000:10000,T=B+Math.floor(Math.random()*B*.5),mats=['feed_basic','nail','cement','paint','wood','stone','iron_ore'],av=availIt().filter(k=>!MKS.bakery.r[k]||true);
+ const prod=av.filter(k=>!REC[k]&&!k.startsWith('seed_')),goods=av.filter(k=>REC[k]);const Tb=Math.min(T,Math.floor(Math.max(0,whCap()-whUsed())*.5));let left=Tb;const out=[];
+ const g0=Math.floor(Tb*(.2+Math.random()*.25));let g=(T-Tb)+g0;left-=g0;
+ let m=Math.floor(Tb*(.15+Math.random()*.2));left-=m;const ms=mats.slice().sort(()=>Math.random()-.5).slice(0,3+Math.floor(Math.random()*3));
+ const gn=goods.length?Math.min(Math.floor(Tb*.03),left):0;left-=gn;
  const pr=prod.slice().sort(()=>Math.random()-.5).slice(0,3+Math.floor(Math.random()*2)+(B>10000?3:0));
  pr.forEach((k,i)=>{let q=i===pr.length-1?left:Math.floor(left/(pr.length-i)*(.6+Math.random()*.6));q=Math.min(q,Math.max(1,Math.floor((B>10000?500000:120000)/IT[k].sell)));q=Math.max(0,Math.min(q,left));left-=q;if(q){add(k,q);out.push(IT[k].n+' ×'+q.toLocaleString())}});
  g+=left;S.gold+=g;out.unshift('金幣 '+g.toLocaleString());
@@ -719,9 +721,10 @@ GT[6]='獲得 10,000 金鑽石！';GT[50]='獲得 5 種新材料各 20 個！玩
 {const _r2=reward;reward=function(l){_r2(l);let m='';
  if(l===6||l===8){S.gd+=1e4;m='金鑽石 +10,000'}
  if(l===9){['wood','stone','iron_ore'].forEach(k=>add(k,30));m='木材、石頭、鐵礦石各 +30'}
- if(l===10){const u=NM.UPR.slice().sort(()=>Math.random()-.5).slice(0,2);u.forEach(n=>S.chars[n]=(S.chars[n]||0)+1);GT[10]='獲得 2 位最稀有角色（UPR）：'+u.join('、')+'！';m='獲得 UPR：'+u.join('、')}
+ if(l===10){const u=NMU('UPR').slice().sort(()=>Math.random()-.5).slice(0,2);u.forEach(n=>S.chars[n]=(S.chars[n]||0)+1);GT[10]='獲得 2 位最稀有角色（UPR）：'+u.join('、')+'！';m='獲得 UPR：'+u.join('、')}
  if(l===15){S.gd+=2e4;m='金鑽石 +20,000'}
  if(l===50){NEWM.forEach(k=>add(k,20));m='新材料各 +20'}
+ if(l>50)m=lvRew(l);
  if(RG.includes(l)){const o=rgift(l);GT[l]='大禮包內容：'+o.join('、');m='隨機大禮包！'}
  if(m)toast('等級 '+l+' 獎勵：'+m)}}
 {const _ls=lesson;lesson=function(l){const b=_ls(l),t=GT[l];if(!t)return b;return b?Object.assign({},b,{m:b.m+'　'+t}):{m:'升到 '+l+' 級！'+t}}}
@@ -729,10 +732,13 @@ GT[6]='獲得 10,000 金鑽石！';GT[50]='獲得 5 種新材料各 20 個！玩
 /* ===== v2.3：倉庫容量、第二農區（Lv45）、玩具工坊（Lv50） ===== */
 const WHB=3000000;
 function whUsed(){let s=0;for(const k in S.bag)if(S.bag[k]>0)s+=S.bag[k];return s}
-function whCap(){return WHB+(S.wh||0)*500000}
+function whAdd(){return S.whc!==undefined?S.whc:(S.wh||0)*500000}
+function whGain(){return 500000*(1+Math.floor(pl()/100))}
+function whMax(){return 20+Math.floor(pl()/20)}
+function whCap(){return WHB+100000*pl()+whAdd()+(S.rb||0)*10000000+skW()}
 function whFull(){return whUsed()>=whCap()}
-function whCost(){return 30+(S.wh||0)*5}
-function whBuy(){if(pl()<20)return toast('Lv.20 才能擴充倉庫');if((S.wh||0)>=20)return toast('倉庫已經擴到最大');const c=whCost();if(!['wood','stone','iron_ore'].every(k=>bag(k)>=c))return toast('材料不夠');['wood','stone','iron_ore'].forEach(k=>add(k,-c));S.wh=(S.wh||0)+1;toast('倉庫擴充成功！容量 +500,000');draw()}
+function whCost(){return (30+(S.wh||0)*5)*(1+Math.floor(pl()/100))}
+function whBuy(){if(pl()<20)return toast('Lv.20 才能擴充倉庫');if((S.wh||0)>=whMax())return toast('倉庫已經擴到目前等級的最大次數，升級後可以再擴充');const c=whCost();if(!['wood','stone','iron_ore'].every(k=>bag(k)>=c))return toast('材料不夠');['wood','stone','iron_ore'].forEach(k=>add(k,-c));const gn=whGain();S.whc=whAdd()+gn;S.wh=(S.wh||0)+1;toast('倉庫擴充成功！容量 +'+gn.toLocaleString());draw()}
 const WHW=()=>toast('倉庫滿了！先賣掉一些東西，或到倉庫擴充容量');
 ['harvestAll','collect','reel','bget','mk','mkAll'].forEach(n=>{const f=window[n];window[n]=function(){if(whFull())return WHW();return f.apply(this,arguments)}});
 {const f=window.plant;window.plant=function(i){if(S.plots[i]&&whFull())return WHW();return f.apply(this,arguments)}}
@@ -776,7 +782,7 @@ const BGMS=['feed_basic','nail','cement','paint','wood','stone','iron_ore'];
 const BGD=15*864e5;
 function bgPeriod(){return Math.floor((now()+8*36e5)/BGD)}
 function bgGen(ps){let s=ps*9973+17;const r=()=>{s=(s*1103515245+12345)%2147483648;return s/2147483648},L=pl(),pairs=[];
- BGP.filter(q=>q.lv<=L).forEach(q=>q.t.forEach((t,i)=>pairs.push({k:q.k,i,t})));
+ BGP.filter(q=>q.lv<=L).forEach(q=>q.t.forEach((t,i)=>pairs.push({k:q.k,i,t:Math.round(t*qm())})));
  for(let i=pairs.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[pairs[i],pairs[j]]=[pairs[j],pairs[i]]}
  const cnt={},out=[];pairs.forEach(x=>{if(out.length<25&&(cnt[x.k]||0)<5){cnt[x.k]=(cnt[x.k]||0)+1;out.push(x)}});
  pairs.forEach(x=>{if(out.length<25&&!out.includes(x))out.push(x)});
@@ -791,25 +797,29 @@ function bgMats(total){const ms=BGMS.concat(pl()>=50?NEWM:[]),w=ms.map(()=>.3+Ma
  const rest=total-give;if(rest>0){S.gold+=rest;out.push('倉庫放不下，改成金幣 '+rest.toLocaleString())}return out.join('、')}
 function bgClaim(l){const g=bgEnsure();if(!g||g.ln.includes(l)||!bgLineOk(l))return;g.ln.push(l);const t=bgMats(100000);toast('賓果連線！獲得 '+t);draw()}
 function bgClaimAll(){const g=bgEnsure();if(!g)return;let n=0;for(let l=0;l<12;l++)if(!g.ln.includes(l)&&bgLineOk(l)){g.ln.push(l);bgMats(100000);n++}toast(n?'領取 '+n+' 條連線獎勵，素材 '+(n*10)+' 萬個':'沒有可領的連線');draw()}
-function bgFull(){const g=bgEnsure();if(!g||g.full||bgCount()<12&&!g.t.every((_,i)=>bgDone(i)))return;if(!g.t.every((_,i)=>bgDone(i)))return;g.full=1;let m='';
- if(!S.z3){S.z3={p:Array(30).fill(null),sel:'wheat'};z3Tile();m='解鎖第三農地（30 塊）！'}else if(S.z3.p.length<90){for(let i=0;i<30;i++)S.z3.p.push(null);m='第三農地擴充 30 塊（目前 '+S.z3.p.length+' 塊）！'}else{bgMats(300000);m='第三農地已達 90 塊，改送素材 30 萬個！'}
- toast('賓果整圖完成！'+m);draw()}
+function bgFull(){const g=bgEnsure();if(!g||g.full||!g.t.every((_,i)=>bgDone(i)))return;g.full=1;S.zf=S.zf||[];S.zf.push({p:Array(90).fill(null),sel:'wheat'});toast('賓果整圖完成！獲得第 '+S.zf.length+' 塊賓果農田（90 塊農田）！');draw()}
 function bgLineText(){const g=S.bg;return g?g.ln.length:0}
 /* 首頁迷你賓果 */
 function bgMini(){const g=bgEnsure();if(!g)return '';const n=bgCount(),dn=g.t.filter((_,i)=>bgDone(i)).length;
  return `<div onclick="go('feat','bingo')" style="margin-top:6px;background:#fff;border-radius:14px;padding:6px 8px;cursor:pointer"><div style="font-size:11px;font-weight:700;margin-bottom:3px">每日賓果　<span style="color:#ff5f87">${n} 連線</span>　<small>${dn}/25</small></div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:2px">${g.t.map((_,i)=>`<div style="height:12px;border-radius:3px;background:${bgDone(i)?'#5bc77a':'#eadfcf'}"></div>`).join('')}</div></div>`}
-FEAT.push({id:'bingo',n:'每日賓果',e:'clip',lv:12,d:'每半個月換一張賓果盤，完成任務連成線可以領 10 萬素材，整張完成可以解鎖或擴充第三農地（最多 90 塊農田）。'});
-function z3Tile(){if(S.z3&&!FEAT.find(f=>f.id==='zone3')){FEAT.push({id:'zone3',n:'第三農地',e:'map',lv:12,tag:'賓果獎勵',d:'賓果整圖獎勵的專屬農地，最多可以放 90 塊農田，每塊收成 6 個作物、掉 4 個種子。'});FEAT.sort((a,b)=>a.lv-b.lv)}}
-z3Tile();FEAT.sort((a,b)=>a.lv-b.lv);
-function z3Act(a,x){const z=S.z3;if(!z)return;
+FEAT.push({id:'bingo',n:'每日賓果',e:'clip',lv:12,d:'每半個月換一張賓果盤，完成任務連成線可以領 10 萬素材，整張完成每次送 90 塊農田。'});
+let BF=0;
+if(S.z3&&!S.zf){const p=S.z3.p.slice();while(p.length<90)p.push(null);S.zf=[{p,sel:S.z3.sel||'wheat'}];S.z3=null}
+FEAT.push({id:'zone3',n:'賓果農田',e:'map',lv:12,hide:1,d:'賓果整圖獎勵的農田，每一塊有 90 塊農田，可以種不同的東西。'});
+function z3Tile(){}
+FEAT.sort((a,b)=>a.lv-b.lv);
+function zfCur(){S.zf=S.zf||[];if(BF>=S.zf.length)BF=0;return S.zf[BF]}
+function z3Act(a,x){const z=zfCur();if(!z)return;
  if(a==='sel'){z.sel=x;return draw()}
- if(a==='plant'||a==='harv'){const p=z.p[x];if(!p){const k='seed_'+z.sel;if(bag(k)<1)return toast('沒有種子了，去聆聆販賣鋪買吧');add(k,-1);z.p[x]={c:z.sel,t:now()};S.st.plant++;return draw()}if(whFull())return WHW();if(!z3H(x))return toast('還沒熟喔');return draw()}
- if(a==='all'){if(whFull())return WHW();let n=0,m=0;z.p.forEach((p,i)=>{if(p&&z3H(i))n++;if(!z.p[i]&&bag('seed_'+z.sel)>0){add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++;m++}});toast(`收成 ${n} 塊、種下 ${m} 塊`);draw()}}
-function z3H(i){const z=S.z3,p=z.p[i];if(!p)return 0;const c=CROPS[p.c];if(now()-p.t<c.min*60000)return 0;add(p.c,6);add('seed_'+p.c,4);S.st.harv+=6;z.p[i]=c.tree?{c:p.c,t:now()}:null;addR(hx());addF(hx());drop();return 1}
-Object.assign(SCF,{zone3(){const z=S.z3;if(!z)return backBtn('第三農地')+'<div class="card fill">完成一次賓果整圖就能解鎖。</div>';const t=now(),cs=Object.keys(CROPS).filter(k=>CROPS[k].lv<=pl());
+ if(a==='fld'){BF=x;return draw()}
+ if(a==='plant'||a==='harv'){const p=z.p[x];if(!p){const k='seed_'+z.sel;if(bag(k)<1)return toast('沒有種子了，去聆聆販賣鋪買吧');add(k,-1);z.p[x]={c:z.sel,t:now()};S.st.plant++;return draw()}if(whFull())return WHW();if(!z3H(x,z))return toast('還沒熟喔');return draw()}
+ if(a==='all'){if(whFull())return WHW();let n=0,m=0;z.p.forEach((p,i)=>{if(p&&z3H(i,z))n++;if(!z.p[i]&&bag('seed_'+z.sel)>0){add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++;m++}});toast(`收成 ${n} 塊、種下 ${m} 塊`);draw()}}
+function z3H(i,z){const p=z.p[i];if(!p)return 0;const c=CROPS[p.c];if(now()-p.t<c.min*60000)return 0;add(p.c,6);add('seed_'+p.c,4);S.st.harv+=6;z.p[i]=c.tree?{c:p.c,t:now()}:null;addR(hx());addF(hx());drop();return 1}
+Object.assign(SCF,{zone3(){const z=zfCur();if(!z)return backBtn('賓果農田')+'<div class="card fill">完成一次賓果整圖就能得到第一塊賓果農田。</div>';const t=now(),cs=Object.keys(CROPS).filter(k=>CROPS[k].lv<=pl());
  const cells=z.p.map((p,i)=>{if(!p)return `<div onclick="z3Act('plant',${i})" style="background:#e9d3b0;border-radius:8px;height:54px;display:flex;align-items:center;justify-content:center;color:#a98;cursor:pointer">+</div>`;const c=CROPS[p.c],left=c.min*60000-(t-p.t),ok=left<=0;return `<div onclick="z3Act('harv',${i})" style="background:${ok?'#fff5d6':'#e9d3b0'};border:2px solid ${ok?'#f5a000':'transparent'};border-radius:8px;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px;cursor:pointer">${I(ok?p.c:'seed_'+p.c,26)}${ok?'可收成':fmt(left)}</div>`}).join('');
  const chips=cs.map(k=>`<div class="seed ${z.sel===k?'on':''}" onclick="z3Act('sel','${k}')">${I('seed_'+k,18)} ${IT[k].n} <small>×${bag('seed_'+k)}</small></div>`).join('');
- return backBtn('第三農地')+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(8,1fr);gap:4px;max-height:300px;overflow:auto">${cells}</div><div style="margin-top:8px"><button onclick="z3Act('all')">一鍵收成＋補種</button></div></div><div class="card"><b>選擇要種的作物</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${chips}</div><div style="font-size:12px">每塊收成 <b>6</b> 個作物、掉 <b>4</b> 個種子。目前 ${z.p.length} 塊，最多 90 塊（賓果整圖可以再擴充）。</div></div></div>`}});
+ const tabs=S.zf.map((f,i)=>`<button class="${i===BF?'':'ghost'}" style="padding:4px 10px" onclick="z3Act('fld',${i})">農田 ${i+1}</button>`).join(' ');
+ return `<div class="head"><button class="ghost" onclick="go('feat','bingo')">← 返回賓果</button><h2>賓果農田</h2></div><div class="split"><div class="card"><div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px">${tabs}</div><div style="display:grid;grid-template-columns:repeat(9,1fr);gap:4px;max-height:300px;overflow:auto">${cells}</div><div style="margin-top:8px"><button onclick="z3Act('all')">一鍵收成＋補種</button></div></div><div class="card"><b>農田 ${BF+1}：選擇要種的作物</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${chips}</div><div style="font-size:12px">每塊農田收成 <b>6</b> 個作物、掉 <b>4</b> 個種子。每一塊賓果農田可以各自選擇不同的作物。</div></div></div>`}});
 /* 賓果畫面 */
 Object.assign(SCF,{bingo(){const g=bgEnsure();if(!g)return backBtn('每日賓果')+'<div class="card fill">Lv.12 解鎖</div>';const t=now(),left=(g.ps+1)*BGD-8*36e5-t,n=bgCount(),all=g.t.every((_,i)=>bgDone(i));
  const nm=k=>BGP.find(q=>q.k===k).n;
@@ -817,7 +827,245 @@ Object.assign(SCF,{bingo(){const g=bgEnsure();if(!g)return backBtn('每日賓果
  const rd=[];for(let l=0;l<12;l++)if(bgLineOk(l)&&!g.ln.includes(l))rd.push(l);
  return backBtn('每日賓果')+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px">${cells}</div></div><div class="card"><div style="font-size:12px;margin-bottom:6px">這張賓果盤還有 <b>${fmtD(left)}</b> 換新（每半個月換一次）。</div>
  <div>已連線 <b>${n}</b>／12 條，已領 ${g.ln.length} 條<br><small>每條線 = 隨機素材 10 萬個</small></div><div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button ${rd.length?'':'disabled'} onclick="bgClaimAll()">領取連線獎勵${rd.length?'（'+rd.length+'）':''}</button></div>
- <div style="border-top:1px solid #eadfcf;padding-top:6px">整圖完成：${g.t.filter((_,i)=>bgDone(i)).length}／25　${g.full?'<b style="color:#2e9b4e">已領取</b>':''}<br><small>${S.z3?'第三農地目前 '+S.z3.p.length+' 塊，每次整圖 +30 塊，最多 90 塊':'整圖完成解鎖第三農地，每次整圖 +30 塊，最多 90 塊農田'}</small><div style="margin-top:6px"><button ${all&&!g.full?'':'disabled'} onclick="bgFull()">${g.full?'已領取':'領取整圖獎勵'}</button></div></div></div></div>`}});
+ <div style="border-top:1px solid #eadfcf;padding-top:6px">整圖完成：${g.t.filter((_,i)=>bgDone(i)).length}／25　${g.full?'<b style="color:#2e9b4e">已領取</b>':''}<br><small>每完成一次整圖，就送 1 塊賓果農田（90 塊農田），可以一直拿，目前有 ${(S.zf||[]).length} 塊。</small><div style="margin-top:6px"><button ${all&&!g.full?'':'disabled'} onclick="bgFull()">${g.full?'已領取':'領取整圖獎勵'}</button></div></div></div></div><div class="card" style="margin-top:8px"><b>我的賓果農田</b>${(S.zf||[]).length?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'+S.zf.map((f,i)=>{const pl2=f.p.filter(Boolean).length;return `<button onclick="BF=${i};go('feat','zone3')">${I('map',20)} 農田 ${i+1}　<small>${pl2}／90 塊種植中</small></button>`}).join('')+'</div>':'<div style="font-size:12px;margin-top:4px">整圖完成後，新的農田會出現在這裡，點進去就能種田。</div>'}</div>`}});
+
+
+/* ===== v2.5：Lv51～1000 通用升級獎勵 ===== */
+function lvUpr(n){const u=NMU('UPR').slice().sort(()=>Math.random()-.5),o=[];for(let i=0;i<n;i++){const k=u[i%u.length];S.chars[k]=(S.chars[k]||0)+1;o.push(k)}return o}
+function lvRew(l){const N=Math.min(1e6,50000+5000*Math.floor((l-50)/5)),g=10000*(1+Math.floor(l/100));let t='';const gift=()=>{const o=rgift(l);return '隨機大禮包（至少 '+N.toLocaleString()+' 個）：'+o.join('、')};
+ if(l===1000){S.gd+=1e5;t='最終獎勵！金鑽石 100,000、UPR 角色 '+lvUpr(3).join('、')+'。'+gift()}
+ else if(l%100===0){S.gd+=g*2;t='章節大獎！金鑽石 '+(g*2).toLocaleString()+'、UPR 角色 '+lvUpr(2).join('、')+'。'+gift()}
+ else if(l%50===0){S.gd+=g;t='半章大獎！金鑽石 '+g.toLocaleString()+'、UPR 角色 '+lvUpr(1).join('、')+'。'+gift()}
+ else if(l%10===0){S.gd+=g/2;S.dia+=5000+l*20;t='十級獎勵！金鑽石 '+(g/2).toLocaleString()+'、鑽石 '+(5000+l*20).toLocaleString()+'。'+gift()}
+ else if(l%5===0){t=gift()}
+ else{const k=l%5;
+  if(k===1){const v=Math.round(50000*(1+l/20)/1000)*1000;S.gold+=v;t='金幣 '+v.toLocaleString()}
+  else if(k===2){const v=5000+l*20;S.dia+=v;t='鑽石 '+v.toLocaleString()}
+  else if(k===3){t='隨機素材：'+bgMats(Math.floor(N/2))}
+  else{const gs=availIt().filter(x=>REC[x]).sort(()=>Math.random()-.5).slice(0,2),o=[];gs.forEach(x=>{const q=Math.max(1,Math.min(Math.floor(N/400),Math.floor(150000/IT[x].sell)));add(x,q);o.push(IT[x].n+' ×'+q.toLocaleString())});S.gd+=1000;t='成品包：'+o.join('、')+'，另外金鑽石 1,000'}}
+ GT[l]=t;if(!S.pend.includes(l))S.pend.push(l);return '等級 '+l+' 獎勵：'+t.slice(0,60)}
+/* ===== v2.6：十大章節（地圖、作物、動物、店鋪、交通訂單、新角色） ===== */
+const CHD=[{"n":"玩具王國","s":51,"e":100,"zone":"玩具王國（新地圖）","title":"玩具大王","b":3000,"mv":360,"crops":[{"id":"x0c0","n":"糖果南瓜","lv":51,"sell":1650,"seed":2480,"min":15,"tree":false},{"id":"x0c1","n":"棉花糖玉米","lv":59,"sell":2640,"seed":3960,"min":25,"tree":false},{"id":"x0c2","n":"彩虹莓","lv":66,"sell":3960,"seed":5940,"min":40,"tree":true},{"id":"x0c3","n":"巧克力可可","lv":76,"sell":5610,"seed":8420,"min":60,"tree":false},{"id":"x0c4","n":"蜂蜜蘿蔔","lv":89,"sell":7590,"seed":11400,"min":90,"tree":false}],"ani":[{"id":"x0a0","n":"絨毛羊","lv":56,"pid":"x0p0","pn":"絨毛棉","psell":1890,"iv":60},{"id":"x0a1","n":"玩具貓咪","lv":69,"pid":"x0p1","pn":"毛線球","psell":2700,"iv":90},{"id":"x0a2","n":"發條鴨","lv":81,"pid":"x0p2","pn":"發條蛋","psell":4050,"iv":120}],"mats":[{"id":"x0m0","n":"糖晶"},{"id":"x0m1","n":"彩紙"},{"id":"x0m2","n":"發條彈簧"},{"id":"x0m3","n":"魔法膠水"},{"id":"x0m4","n":"星光紗"}],"shop":{"n":"玩具百貨","lv":61,"items":[{"id":"x0s0","n":"糖果盒","rec":{"x0c0":3,"x0c1":2},"price":20500},{"id":"x0s1","n":"棉花糖玩偶","rec":{"x0c1":3,"x0p0":2,"x0m0":2},"price":29800},{"id":"x0s2","n":"彩虹蛋糕","rec":{"x0c2":3,"x0p1":2,"x0m1":3},"price":51400},{"id":"x0s3","n":"巧克力禮盒","rec":{"x0c3":2,"x0c4":2,"x0p2":2,"x0m2":3},"price":114000}]},"veh":{"n":"熱氣球訂單","lv":71,"cd":45,"m":2.3}},{"n":"海島度假村","s":101,"e":200,"zone":"南方海島（第二張地圖）","title":"島主","b":10500,"mv":1260,"crops":[{"id":"x1c0","n":"椰子","lv":101,"sell":5780,"seed":8670,"min":15,"tree":false},{"id":"x1c1","n":"鳳梨","lv":116,"sell":9240,"seed":13900,"min":30,"tree":false},{"id":"x1c2","n":"香蕉","lv":131,"sell":13900,"seed":20800,"min":45,"tree":true},{"id":"x1c3","n":"芒果","lv":151,"sell":19600,"seed":29400,"min":70,"tree":false},{"id":"x1c4","n":"火龍果","lv":176,"sell":26600,"seed":39900,"min":105,"tree":false}],"ani":[{"id":"x1a0","n":"海龜","lv":111,"pid":"x1p0","pn":"海龜蛋","psell":6610,"iv":70},{"id":"x1a1","n":"海豚","lv":136,"pid":"x1p1","pn":"珍珠貝","psell":9450,"iv":100},{"id":"x1a2","n":"鸚鵡","lv":161,"pid":"x1p2","pn":"彩羽","psell":14200,"iv":130}],"mats":[{"id":"x1m0","n":"珍珠"},{"id":"x1m1","n":"貝殼"},{"id":"x1m2","n":"海鹽"},{"id":"x1m3","n":"珊瑚"},{"id":"x1m4","n":"椰纖維"}],"shop":{"n":"海島餐廳","lv":121,"items":[{"id":"x1s0","n":"椰子汁","rec":{"x1c0":3,"x1c1":2},"price":71600},{"id":"x1s1","n":"鳳梨炒飯","rec":{"x1c1":3,"x1p0":2,"x1m0":2},"price":104000},{"id":"x1s2","n":"芒果冰沙","rec":{"x1c2":3,"x1p1":2,"x1m1":3},"price":180000},{"id":"x1s3","n":"火龍果拼盤","rec":{"x1c3":2,"x1c4":2,"x1p2":2,"x1m2":3},"price":399000}]},"veh":{"n":"郵輪訂單","lv":141,"cd":50,"m":2.6}},{"n":"山林礦場","s":201,"e":300,"zone":"山林與礦場（新地圖）","title":"礦場主","b":36750,"mv":4410,"crops":[{"id":"x2c0","n":"松茸","lv":201,"sell":20200,"seed":30300,"min":20,"tree":false},{"id":"x2c1","n":"栗子","lv":216,"sell":32300,"seed":48400,"min":30,"tree":false},{"id":"x2c2","n":"藍莓","lv":231,"sell":48500,"seed":72800,"min":50,"tree":true},{"id":"x2c3","n":"核桃","lv":251,"sell":68700,"seed":103000,"min":80,"tree":false},{"id":"x2c4","n":"高山茶","lv":276,"sell":93000,"seed":140000,"min":115,"tree":false}],"ani":[{"id":"x2a0","n":"山羊王","lv":211,"pid":"x2p0","pn":"山羊乳酪","psell":23200,"iv":80},{"id":"x2a1","n":"松鼠","lv":236,"pid":"x2p1","pn":"松果","psell":33100,"iv":110},{"id":"x2a2","n":"小鹿","lv":261,"pid":"x2p2","pn":"鹿角粉","psell":49600,"iv":140}],"mats":[{"id":"x2m0","n":"銅礦"},{"id":"x2m1","n":"銀礦"},{"id":"x2m2","n":"橡木"},{"id":"x2m3","n":"琥珀"},{"id":"x2m4","n":"山泉水"}],"shop":{"n":"鐵匠鋪","lv":221,"items":[{"id":"x2s0","n":"銅鍋","rec":{"x2c0":3,"x2c1":2},"price":250000},{"id":"x2s1","n":"銀餐具","rec":{"x2c1":3,"x2p0":2,"x2m0":2},"price":365000},{"id":"x2s2","n":"橡木桶","rec":{"x2c2":3,"x2p1":2,"x2m1":3},"price":630000},{"id":"x2s3","n":"琥珀飾品","rec":{"x2c3":2,"x2c4":2,"x2p2":2,"x2m2":3},"price":1390000}]},"veh":{"n":"纜車訂單","lv":241,"cd":55,"m":2.9}},{"n":"雪國冰原","s":301,"e":400,"zone":"雪國冰原（新地圖）","title":"雪原領主","b":128625,"mv":15400,"crops":[{"id":"x3c0","n":"冰莓","lv":301,"sell":70700,"seed":106000,"min":20,"tree":false},{"id":"x3c1","n":"雪蓮","lv":316,"sell":113000,"seed":170000,"min":35,"tree":false},{"id":"x3c2","n":"冬蘿蔔","lv":331,"sell":170000,"seed":255000,"min":60,"tree":true},{"id":"x3c3","n":"霜菇","lv":351,"sell":241000,"seed":362000,"min":85,"tree":false},{"id":"x3c4","n":"極地南瓜","lv":376,"sell":325000,"seed":488000,"min":130,"tree":false}],"ani":[{"id":"x3a0","n":"企鵝","lv":311,"pid":"x3p0","pn":"企鵝蛋","psell":81000,"iv":90},{"id":"x3a1","n":"北極熊","lv":336,"pid":"x3p1","pn":"冰蜜","psell":116000,"iv":120},{"id":"x3a2","n":"雪兔","lv":361,"pid":"x3p2","pn":"雪兔絨","psell":174000,"iv":150}],"mats":[{"id":"x3m0","n":"冰晶"},{"id":"x3m1","n":"雪絨"},{"id":"x3m2","n":"暖石"},{"id":"x3m3","n":"北風羽"},{"id":"x3m4","n":"霜鹽"}],"shop":{"n":"暖爐咖啡館","lv":321,"items":[{"id":"x3s0","n":"冰莓聖代","rec":{"x3c0":3,"x3c1":2},"price":876000},{"id":"x3s1","n":"雪蓮茶","rec":{"x3c1":3,"x3p0":2,"x3m0":2},"price":1280000},{"id":"x3s2","n":"暖菇濃湯","rec":{"x3c2":3,"x3p1":2,"x3m1":3},"price":2210000},{"id":"x3s3","n":"南瓜燉鍋","rec":{"x3c3":2,"x3c4":2,"x3p2":2,"x3m2":3},"price":4880000}]},"veh":{"n":"雪橇訂單","lv":341,"cd":60,"m":3.2}},{"n":"沙漠綠洲","s":401,"e":500,"zone":"沙漠綠洲（新地圖）","title":"綠洲領主","b":450187,"mv":54000,"crops":[{"id":"x4c0","n":"仙人掌果","lv":401,"sell":248000,"seed":372000,"min":25,"tree":false},{"id":"x4c1","n":"椰棗","lv":416,"sell":396000,"seed":594000,"min":40,"tree":false},{"id":"x4c2","n":"孜然","lv":431,"sell":594000,"seed":891000,"min":65,"tree":true},{"id":"x4c3","n":"沙漠玫瑰","lv":451,"sell":842000,"seed":1260000,"min":95,"tree":false},{"id":"x4c4","n":"金麥","lv":476,"sell":1140000,"seed":1710000,"min":145,"tree":false}],"ani":[{"id":"x4a0","n":"駱駝","lv":411,"pid":"x4p0","pn":"駱駝奶","psell":284000,"iv":100},{"id":"x4a1","n":"狐獴","lv":436,"pid":"x4p1","pn":"晶沙","psell":405000,"iv":130},{"id":"x4a2","n":"沙漠蜥蜴","lv":461,"pid":"x4p2","pn":"蜥蜴皮革","psell":608000,"iv":160}],"mats":[{"id":"x4m0","n":"沙金"},{"id":"x4m1","n":"香料"},{"id":"x4m2","n":"古陶片"},{"id":"x4m3","n":"仙人掌纖維"},{"id":"x4m4","n":"綠洲水晶"}],"shop":{"n":"香料市集","lv":421,"items":[{"id":"x4s0","n":"孜然烤餅","rec":{"x4c0":3,"x4c1":2},"price":3070000},{"id":"x4s1","n":"椰棗糖","rec":{"x4c1":3,"x4p0":2,"x4m0":2},"price":4470000},{"id":"x4s2","n":"玫瑰香露","rec":{"x4c2":3,"x4p1":2,"x4m1":3},"price":7710000},{"id":"x4s3","n":"金麥麵包","rec":{"x4c3":2,"x4c4":2,"x4p2":2,"x4m2":3},"price":17100000}]},"veh":{"n":"駱駝商隊訂單","lv":441,"cd":65,"m":3.5}},{"n":"雲上天空城","s":501,"e":600,"zone":"雲上天空城（新地圖）","title":"天空城主","b":1575656,"mv":189000,"crops":[{"id":"x5c0","n":"雲朵莓","lv":501,"sell":867000,"seed":1300000,"min":25,"tree":false},{"id":"x5c1","n":"彩虹稻","lv":516,"sell":1390000,"seed":2080000,"min":45,"tree":false},{"id":"x5c2","n":"風車草","lv":531,"sell":2080000,"seed":3120000,"min":70,"tree":true},{"id":"x5c3","n":"星光番茄","lv":551,"sell":2950000,"seed":4420000,"min":105,"tree":false},{"id":"x5c4","n":"天空葡萄","lv":576,"sell":3990000,"seed":5980000,"min":160,"tree":false}],"ani":[{"id":"x5a0","n":"雲羊","lv":511,"pid":"x5p0","pn":"雲絨","psell":993000,"iv":110},{"id":"x5a1","n":"飛馬","lv":536,"pid":"x5p1","pn":"飛馬羽","psell":1420000,"iv":140},{"id":"x5a2","n":"風鳥","lv":561,"pid":"x5p2","pn":"風鳥蛋","psell":2130000,"iv":170}],"mats":[{"id":"x5m0","n":"雲絮"},{"id":"x5m1","n":"風晶"},{"id":"x5m2","n":"羽毛金"},{"id":"x5m3","n":"天藍石"},{"id":"x5m4","n":"彩虹露"}],"shop":{"n":"雲端麵包坊","lv":521,"items":[{"id":"x5s0","n":"雲朵蛋糕","rec":{"x5c0":3,"x5c1":2},"price":10800000},{"id":"x5s1","n":"彩虹米飯糰","rec":{"x5c1":3,"x5p0":2,"x5m0":2},"price":15700000},{"id":"x5s2","n":"星光番茄醬","rec":{"x5c2":3,"x5p1":2,"x5m1":3},"price":27000000},{"id":"x5s3","n":"天空葡萄塔","rec":{"x5c3":2,"x5c4":2,"x5p2":2,"x5m2":3},"price":59900000}]},"veh":{"n":"飛艇訂單","lv":541,"cd":70,"m":3.8}},{"n":"水晶地底洞窟","s":601,"e":700,"zone":"水晶洞窟（新地圖）","title":"洞窟探險家","b":5514796,"mv":662000,"crops":[{"id":"x6c0","n":"發光菇","lv":601,"sell":3030000,"seed":4540000,"min":30,"tree":false},{"id":"x6c1","n":"水晶蘿蔔","lv":616,"sell":4850000,"seed":7280000,"min":50,"tree":false},{"id":"x6c2","n":"地底藤","lv":631,"sell":7280000,"seed":10900000,"min":75,"tree":true},{"id":"x6c3","n":"螢光莓","lv":651,"sell":10300000,"seed":15400000,"min":115,"tree":false},{"id":"x6c4","n":"岩漿辣椒","lv":676,"sell":14000000,"seed":21000000,"min":170,"tree":false}],"ani":[{"id":"x6a0","n":"洞穴蝙蝠","lv":611,"pid":"x6p0","pn":"蝙蝠晶","psell":3470000,"iv":120},{"id":"x6a1","n":"發光魚","lv":636,"pid":"x6p1","pn":"螢光魚卵","psell":4960000,"iv":150},{"id":"x6a2","n":"地底鼴鼠","lv":661,"pid":"x6p2","pn":"鼴鼠礦土","psell":7440000,"iv":180}],"mats":[{"id":"x6m0","n":"紫晶"},{"id":"x6m1","n":"螢石"},{"id":"x6m2","n":"地心鐵"},{"id":"x6m3","n":"熔岩核"},{"id":"x6m4","n":"幽光苔"}],"shop":{"n":"水晶工坊","lv":621,"items":[{"id":"x6s0","n":"發光菇燈","rec":{"x6c0":3,"x6c1":2},"price":37600000},{"id":"x6s1","n":"水晶蘿蔔雕","rec":{"x6c1":3,"x6p0":2,"x6m0":2},"price":54800000},{"id":"x6s2","n":"螢光莓果凍","rec":{"x6c2":3,"x6p1":2,"x6m1":3},"price":94500000},{"id":"x6s3","n":"岩漿辣椒醬","rec":{"x6c3":2,"x6c4":2,"x6p2":2,"x6m2":3},"price":209000000}]},"veh":{"n":"礦車訂單","lv":641,"cd":75,"m":4.1}},{"n":"魔法學院","s":701,"e":800,"zone":"魔法學院（新地圖）","title":"大魔導士","b":19301789,"mv":2320000,"crops":[{"id":"x7c0","n":"魔法草藥","lv":701,"sell":10600000,"seed":15900000,"min":30,"tree":false},{"id":"x7c1","n":"月光花","lv":716,"sell":17000000,"seed":25500000,"min":50,"tree":false},{"id":"x7c2","n":"賢者果","lv":731,"sell":25500000,"seed":38200000,"min":80,"tree":true},{"id":"x7c3","n":"符文麥","lv":751,"sell":36100000,"seed":54200000,"min":125,"tree":false},{"id":"x7c4","n":"星象南瓜","lv":776,"sell":48800000,"seed":73200000,"min":185,"tree":false}],"ani":[{"id":"x7a0","n":"貓頭鷹","lv":711,"pid":"x7p0","pn":"智慧羽","psell":12200000,"iv":130},{"id":"x7a1","n":"魔法兔","lv":736,"pid":"x7p1","pn":"魔法兔毛","psell":17400000,"iv":160},{"id":"x7a2","n":"小龍","lv":761,"pid":"x7p2","pn":"龍蛋","psell":26100000,"iv":190}],"mats":[{"id":"x7m0","n":"魔藥精華"},{"id":"x7m1","n":"符文石"},{"id":"x7m2","n":"龍鱗"},{"id":"x7m3","n":"星塵墨水"},{"id":"x7m4","n":"賢者之石碎片"}],"shop":{"n":"魔藥店","lv":721,"items":[{"id":"x7s0","n":"治癒藥水","rec":{"x7c0":3,"x7c1":2},"price":132000000},{"id":"x7s1","n":"月光魔藥","rec":{"x7c1":3,"x7p0":2,"x7m0":2},"price":192000000},{"id":"x7s2","n":"賢者萬能藥","rec":{"x7c2":3,"x7p1":2,"x7m1":3},"price":331000000},{"id":"x7s3","n":"星象南瓜派","rec":{"x7c3":2,"x7c4":2,"x7p2":2,"x7m2":3},"price":733000000}]},"veh":{"n":"掃帚快遞訂單","lv":741,"cd":80,"m":4.4}},{"n":"星海太空站","s":801,"e":900,"zone":"太空站（新地圖）","title":"星際農場主","b":67556261,"mv":8110000,"crops":[{"id":"x8c0","n":"月球薯","lv":801,"sell":37200000,"seed":55800000,"min":35,"tree":false},{"id":"x8c1","n":"火星番茄","lv":816,"sell":59400000,"seed":89100000,"min":55,"tree":false},{"id":"x8c2","n":"星雲菜","lv":831,"sell":89200000,"seed":134000000,"min":90,"tree":true},{"id":"x8c3","n":"隕石南瓜","lv":851,"sell":126000000,"seed":189000000,"min":130,"tree":false},{"id":"x8c4","n":"銀河稻","lv":876,"sell":171000000,"seed":256000000,"min":200,"tree":false}],"ani":[{"id":"x8a0","n":"太空貓","lv":811,"pid":"x8p0","pn":"星塵毛","psell":42600000,"iv":140},{"id":"x8a1","n":"外星羊","lv":836,"pid":"x8p1","pn":"外星乳","psell":60800000,"iv":170},{"id":"x8a2","n":"機械雞","lv":861,"pid":"x8p2","pn":"能量蛋","psell":91200000,"iv":200}],"mats":[{"id":"x8m0","n":"隕鐵"},{"id":"x8m1","n":"星雲氣"},{"id":"x8m2","n":"反物質碎片"},{"id":"x8m3","n":"能量電池"},{"id":"x8m4","n":"月塵"}],"shop":{"n":"太空食品廠","lv":821,"items":[{"id":"x8s0","n":"月球薯條","rec":{"x8c0":3,"x8c1":2},"price":461000000},{"id":"x8s1","n":"火星番茄醬","rec":{"x8c1":3,"x8p0":2,"x8m0":2},"price":671000000},{"id":"x8s2","n":"星雲沙拉","rec":{"x8c2":3,"x8p1":2,"x8m1":3},"price":1160000000},{"id":"x8s3","n":"銀河飯糰","rec":{"x8c3":2,"x8c4":2,"x8p2":2,"x8m2":3},"price":2560000000}]},"veh":{"n":"火箭訂單","lv":841,"cd":85,"m":4.7}},{"n":"創世神殿","s":901,"e":1000,"zone":"創世神殿（最終地圖）","title":"創世農神","b":236446916,"mv":28400000,"crops":[{"id":"x9c0","n":"生命之樹果","lv":901,"sell":130000000,"seed":195000000,"min":35,"tree":false},{"id":"x9c1","n":"永恆麥","lv":916,"sell":208000000,"seed":312000000,"min":60,"tree":false},{"id":"x9c2","n":"時間花","lv":931,"sell":312000000,"seed":468000000,"min":95,"tree":true},{"id":"x9c3","n":"創世稻","lv":951,"sell":442000000,"seed":663000000,"min":140,"tree":false},{"id":"x9c4","n":"萬象果","lv":976,"sell":598000000,"seed":897000000,"min":210,"tree":false}],"ani":[{"id":"x9a0","n":"麒麟","lv":911,"pid":"x9p0","pn":"麒麟角粉","psell":149000000,"iv":150},{"id":"x9a1","n":"鳳凰","lv":936,"pid":"x9p1","pn":"鳳凰羽","psell":213000000,"iv":180},{"id":"x9a2","n":"龍王","lv":961,"pid":"x9p2","pn":"龍王鱗","psell":319000000,"iv":210}],"mats":[{"id":"x9m0","n":"創世碎片"},{"id":"x9m1","n":"神之淚"},{"id":"x9m2","n":"永恆金"},{"id":"x9m3","n":"命運絲"},{"id":"x9m4","n":"混沌核"}],"shop":{"n":"神殿祭壇（祈福）","lv":921,"items":[{"id":"x9s0","n":"生命之樹果汁","rec":{"x9c0":3,"x9c1":2},"price":1610000000},{"id":"x9s1","n":"永恆麵包","rec":{"x9c1":3,"x9p0":2,"x9m0":2},"price":2350000000},{"id":"x9s2","n":"時間花茶","rec":{"x9c2":3,"x9p1":2,"x9m1":3},"price":4050000000},{"id":"x9s3","n":"創世祈福禮","rec":{"x9c3":2,"x9c4":2,"x9p2":2,"x9m2":3},"price":8970000000}]},"veh":{"n":"神域傳送門訂單","lv":941,"cd":90,"m":5.0}}];
+const CHT=['玩具','海島','山林','雪國','沙漠','天空','洞窟','學院','星海','神殿'];
+{
+const hsl=(h,s,l)=>`hsl(${((h%360)+360)%360},${s}%,${l}%)`;
+CHD.forEach((c,k)=>{const hb=k*37;
+ c.crops.forEach((x,j)=>{const h=hb+j*61+10,C=hsl(h,70,62),D=hsl(h,60,40);
+  const sh=[`<circle cx="24" cy="28" r="13" fill="${C}"/><path d="M24 15Q22 8 29 6" stroke="#5aa85a" stroke-width="3" fill="none"/><path d="M24 16Q16 10 12 15Q18 20 24 16Z" fill="#7acb8a"/><circle cx="19" cy="24" r="3" fill="#fff" opacity=".5" stroke="none"/>`,
+  `<ellipse cx="24" cy="27" rx="9" ry="16" fill="${C}"/><path d="M24 12V42M18 20Q24 24 30 20M18 30Q24 34 30 30" stroke="${D}" stroke-width="1.6" fill="none"/><path d="M24 40Q10 36 8 22Q20 26 24 40ZM24 40Q38 36 40 22Q28 26 24 40Z" fill="#7acb8a"/>`,
+  `<circle cx="16" cy="30" r="8" fill="${C}"/><circle cx="31" cy="30" r="8" fill="${C}"/><circle cx="24" cy="19" r="8" fill="${D}"/><path d="M24 12Q26 6 32 6" stroke="#5aa85a" stroke-width="3" fill="none"/>`,
+  `<path d="M8 30Q10 12 26 12Q42 14 40 32Q30 44 16 40Q8 38 8 30Z" fill="${C}"/><path d="M14 22Q24 18 34 24M12 32Q24 28 36 34" stroke="${D}" stroke-width="2" fill="none"/><path d="M26 12Q28 6 34 6" stroke="#5aa85a" stroke-width="3" fill="none"/>`,
+  `<path d="M14 18H34L28 44H20Z" fill="${C}"/><path d="M18 26H30M19 34H29" stroke="${D}" stroke-width="1.6"/><path d="M24 18Q16 12 14 4M24 18V4M24 18Q32 12 34 4" stroke="#5aa85a" stroke-width="3" fill="none"/>`][j];
+  G[x.id]=sh;G['seed_'+x.id]=PK(sh);IT[x.id]={n:x.n,e:x.id,sell:x.sell,leg:1};IT['seed_'+x.id]={n:x.n+'種子',e:'seed_'+x.id,t:'種子',leg:1}});
+ c.ani.forEach((x,j)=>{const h=hb+j*83+200,C=hsl(h,55,82),D=hsl(h,55,60),E=hsl(h+30,70,70);
+  G[x.id]=[`<ellipse cx="12" cy="16" rx="5" ry="9" fill="${D}"/><ellipse cx="36" cy="16" rx="5" ry="9" fill="${D}"/>`,`<path d="M10 24L12 6L22 17ZM38 24L36 6L26 17Z" fill="${D}"/>`,`<path d="M24 12Q18 4 20 14M24 12Q30 4 28 14" stroke="${D}" stroke-width="3" fill="none"/>`][j]+`<ellipse cx="24" cy="29" rx="16" ry="14" fill="${C}"/><circle cx="18" cy="27" r="2.2" fill="#5a3a2c" stroke="none"/><circle cx="30" cy="27" r="2.2" fill="#5a3a2c" stroke="none"/><path d="M21 33Q24 36 27 33" stroke="#5a3a2c" stroke-width="1.8" fill="none"/><circle cx="14" cy="32" r="2.6" fill="#ffb3c1" stroke="none"/><circle cx="34" cy="32" r="2.6" fill="#ffb3c1" stroke="none"/>`;
+  G[x.pid]=[`<ellipse cx="24" cy="27" rx="12" ry="15" fill="${E}"/><ellipse cx="20" cy="21" rx="3" ry="5" fill="#fff" opacity=".5" stroke="none"/>`,`<circle cx="24" cy="26" r="15" fill="${E}"/><path d="M12 22Q24 30 36 22M14 32Q24 38 34 32" stroke="${D}" stroke-width="2" fill="none"/>`,`<path d="M10 40Q14 14 36 8Q36 30 14 42Z" fill="${E}"/><path d="M12 40L34 12" stroke="${D}" stroke-width="2"/>`][j];
+  IT[x.pid]={n:x.pn,e:x.pid,sell:x.psell,leg:1}});
+ c.mats.forEach((m,j)=>{const h=hb+j*47+120,C=hsl(h,70,68),D=hsl(h,60,42);
+  G[m.id]=`<path d="M24 6L38 17L32 42H16L10 17Z" fill="${C}"/><path d="M10 17H38M24 6L18 17L24 42L30 17Z" stroke="${D}" stroke-width="1.6" fill="none"/>`;
+  IT[m.id]={n:m.n,e:m.id,nm:1,leg:1}});
+ c.shop.items.forEach((x,i)=>{const h=hb+i*70+300,C=hsl(h,70,72),D=hsl(h,60,48);
+  G[x.id]=[`<rect x="8" y="16" width="32" height="24" rx="4" fill="${C}"/><rect x="8" y="12" width="32" height="8" rx="3" fill="${D}"/><path d="M24 12V40" stroke="#fff" stroke-width="3"/>`,
+   `<path d="M12 18H36L33 42H15Z" fill="${C}"/><path d="M12 18Q24 8 36 18" fill="${D}"/><circle cx="24" cy="12" r="3" fill="#ff5f87"/>`,
+   `<ellipse cx="24" cy="38" rx="17" ry="5" fill="#fff"/><path d="M9 38V26Q24 16 39 26V38Z" fill="${C}"/><path d="M9 28Q24 20 39 28" stroke="${D}" stroke-width="3" fill="none"/><circle cx="24" cy="18" r="3.5" fill="#ff5f87"/>`,
+   `<rect x="8" y="20" width="32" height="22" rx="3" fill="${C}"/><rect x="6" y="14" width="36" height="8" rx="3" fill="${D}"/><path d="M24 14V42" stroke="#ffd34d" stroke-width="4"/><path d="M24 14Q14 4 14 12Q16 16 24 14ZM24 14Q34 4 34 12Q32 16 24 14Z" fill="#ffd34d"/>`][i];
+  IT[x.id]={n:x.n,e:x.id,sell:x.price,leg:1}});
+ const sk='shop'+k;MKS[sk]={t:c.shop.n,say:'用'+c.n+'的作物、動物產物和材料做出高價商品！',r:Object.fromEntries(c.shop.items.map(x=>[x.id,x.rec]))};Object.assign(REC,MKS[sk].r);
+ const V=c.veh;VEH['veh'+k]={n:V.n.replace('訂單',''),cd:V.cd*6e4,m:V.m,dm:1+k*.5,ck:k,cnt:k<5?5:6};G['veh'+k]=[G.train,G.plane,G.hsr][k%3];
+ FEAT.push({id:'map'+k,n:c.zone.replace('（新地圖）',''),e:'map',lv:c.s,d:`進入「${c.n}」章節！新地圖有專屬農田（最多 ${90+10*k} 塊）、5 種新作物、3 種新動物，收成時有機會掉落 5 種專屬材料。`},
+  {id:'shop'+k,n:c.shop.n,e:c.shop.items[3].id,lv:c.shop.lv,d:`用${c.n}的作物、動物產物與材料做出 4 種高價商品。`},
+  {id:'veh'+k,n:V.n,e:'veh'+k,lv:V.lv,d:`和火車、飛機相同規則的${c.n}專屬訂單：一次要 ${k<5?5:6} 樣${c.n}的東西，完成附贈專屬材料。`});
+});
+FEAT.sort((a,b)=>a.lv-b.lv);
+}
+function cItems(k){const c=CHD[k],L=pl(),o=[];c.crops.forEach(x=>{if(x.lv<=L)o.push([x.id,x.sell])});c.ani.forEach(x=>{if(x.lv<=L)o.push([x.pid,x.psell])});if(c.shop.lv<=L)c.shop.items.forEach(x=>o.push([x.id,x.price]));c.mats.forEach(x=>o.push([x.id,c.mv]));return o}
+function cvGen(id){const V=VEH[id],k=V.ck,c=CHD[k],L=pl(),pool=cItems(k).sort(()=>Math.random()-.5),out=[];
+ pool.slice(0,V.cnt).forEach(([i,s])=>{const tv=c.b*(1.2+Math.random()*2.2);out.push([i,Math.max(1,Math.min(99,Math.round(tv/s)))])});
+ const val=out.reduce((s,[i,q])=>s+(IT[i].sell||c.mv)*q,0);return {o:out,g:Math.round(val*V.m/10)*10,d:Math.round(L*15*(1+k*.2)),x:Math.round(L*6*(1+k*.3))}}
+function cMatDrop(k){const c=CHD[k],n=3+k;for(let i=0;i<n;i++)add(c.mats[Math.floor(Math.random()*5)].id,1);return '，'+c.n+'材料 +'+n}
+function mpGet(k){S.mp=S.mp||{};if(!S.mp[k]){S.mp[k]={p:Array(30).fill(null),sel:CHD[k].crops[0].id,a:{}};add('seed_'+CHD[k].crops[0].id,30)}return S.mp[k]}
+const mpMax=k=>90+10*k;
+function mpPlant(k,i){const z=mpGet(k);if(z.p[i])return;if(bag('seed_'+z.sel)<1)return toast('沒有種子了，先買一些吧');add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++;draw()}
+function mpHarv1(k,i,z){const p=z.p[i];if(!p)return 0;const x=CHD[k].crops.find(y=>y.id===p.c);if(now()-p.t<x.min*60000)return 0;add(p.c,5+yBonus());add('seed_'+p.c,3);S.st.harv+=5;z.p[i]=x.tree?{c:p.c,t:now()}:null;addR(hx());addF(hx());drop();if(Math.random()<.15)add(CHD[k].mats[Math.floor(Math.random()*5)].id,1);return 1}
+function mpHarv(k,i){const z=mpGet(k);if(!z.p[i])return mpPlant(k,i);if(whFull())return WHW();if(!mpHarv1(k,i,z))return toast('還沒熟喔');draw()}
+function mpAll(k){const z=mpGet(k);if(whFull())return WHW();let n=0,m=0;z.p.forEach((p,i)=>{if(p&&mpHarv1(k,i,z))n++;if(!z.p[i]&&bag('seed_'+z.sel)>0){add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++;m++}});toast(`收成 ${n} 塊、種下 ${m} 塊`);draw()}
+function mpSel(k,c){mpGet(k).sel=c;draw()}
+function mpBuy(k,c,n){const x=CHD[k].crops.find(y=>y.id===c),cost=x.seed*n;if(S.gold<cost)return toast('金幣不夠');S.gold-=cost;add('seed_'+c,n);draw()}
+function mpExp(k){const z=mpGet(k),m=CHD[k].mats[0],nd=50*(k+1);if(z.p.length>=mpMax(k))return toast('這張地圖的農田已經最大了');if(bag(m.id)<nd)return toast('材料不夠，需要 '+m.n+' ×'+nd);add(m.id,-nd);for(let i=0;i<9;i++)z.p.push(null);toast('農田擴充 9 塊');draw()}
+function mpAni(k,j,q){const z=mpGet(k),x=CHD[k].ani[j];if(x.lv>pl())return 0;const a=z.a[j]=z.a[j]||{t:0};if(now()-a.t<x.iv*60000)return q?0:toast('還沒好喔');if(whFull())return q?0:WHW();a.t=now();add(x.pid,3);S.st.ani+=3;addF(hx());if(!q){toast(x.pn+' +3');draw()}return 1}
+function mpAniAll(k){let n=0;CHD[k].ani.forEach((x,j)=>{n+=mpAni(k,j,1)});toast(n?'收了 '+n+' 種動物產物':'還沒好喔');draw()}
+function mpScr(k){const z=mpGet(k),c=CHD[k],t=now(),L=pl(),cs=c.crops.filter(x=>x.lv<=L);if(!cs.find(x=>x.id===z.sel))z.sel=cs[0].id;
+ const cells=z.p.map((p,i)=>{if(!p)return `<div onclick="mpPlant(${k},${i})" style="background:#e9d3b0;border-radius:10px;height:62px;display:flex;align-items:center;justify-content:center;color:#a98;cursor:pointer">+</div>`;const x=c.crops.find(y=>y.id===p.c),left=x.min*60000-(t-p.t),ok=left<=0;return `<div onclick="mpHarv(${k},${i})" style="background:${ok?'#fff5d6':'#e9d3b0'};border:2px solid ${ok?'#f5a000':'transparent'};border-radius:10px;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;cursor:pointer">${I(ok?p.c:'seed_'+p.c,30)}${ok?'可收成':fmt(left)}</div>`}).join('');
+ const crows=c.crops.map(x=>x.lv>L?`<div class="row" style="opacity:.55">${I('lock',22)} <span class="g">${x.n}　Lv.${x.lv} 解鎖</span></div>`:`<div class="row" style="gap:6px"><span onclick="mpSel(${k},'${x.id}')" style="cursor:pointer;flex:1;${z.sel===x.id?'font-weight:700;color:#d9547a':''}">${I(x.id,24)} ${x.n} <span style="font-size:11px">${x.min}分${x.tree?'・果樹':''}・種子×${bag('seed_'+x.id)}・賣${x.sell.toLocaleString()}</span></span><button class="ghost" onclick="mpBuy(${k},'${x.id}',1)">買 ${x.seed.toLocaleString()}</button><button class="ghost" onclick="mpBuy(${k},'${x.id}',10)">×10</button></div>`).join('');
+ const arows=c.ani.map((x,j)=>{if(x.lv>L)return `<div class="row" style="opacity:.55">${I('lock',22)} <span class="g">${x.n}　Lv.${x.lv} 解鎖</span></div>`;const a=z.a[j]||{t:0},w=x.iv*60000-(t-a.t),ok=w<=0;return `<div class="row" style="gap:6px">${I(x.id,34)}<span class="g"><b>${x.n}</b>×3<br><small>${I(x.pid,16)} ${x.pn} 賣 ${x.psell.toLocaleString()}　已有 ${bag(x.pid)}</small></span><button ${ok?'':'class="ghost" disabled'} onclick="mpAni(${k},${j})">${ok?'收取':fmt(w)}</button></div>`}).join('');
+ const m=c.mats[0],nd=50*(k+1);
+ return backBtn(c.zone.replace('（新地圖）',''))+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px;max-height:320px;overflow:auto">${cells}</div><div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button onclick="mpAll(${k})">一鍵收成＋補種</button><button class="ghost" onclick="mpExp(${k})">擴充 9 塊（${m.n} ×${nd}）</button></div><div style="font-size:12px;margin-top:6px">目前 ${z.p.length}／${mpMax(k)} 塊。每塊收成 5 個作物、掉 3 個種子，15% 機率掉專屬材料。</div></div>
+ <div class="card"><b>作物（點名稱選擇要種的）</b>${crows}<div style="margin-top:8px"><b>動物</b> <button class="ghost" onclick="mpAniAll(${k})">全部收取</button></div>${arows}<div style="font-size:12px;margin-top:6px">專屬材料：${c.mats.map(y=>I(y.id,18)+y.n+'×'+bag(y.id)).join('　')}</div></div></div>`}
+CHD.forEach((c,k)=>{SCF['map'+k]=()=>mpScr(k);SCF['veh'+k]=()=>vScr('veh'+k)});
+/* ---- 章節角色（每章 50 位，章節等級到了才會出現在抽卡與圖鑑） ---- */
+const RBN=['輪迴使者','星環旅人','時砂守護者','命運紡織者','永恆守望者','次元漫遊者','天穹主宰','萬象歸一者','創世轉生神','終焉與起點之神'];
+const RBT=['轉生新星','輪迴旅人','星河行者','時光漫遊者','命運編織者','永恆守望者','次元征服者','天穹主宰','萬象歸一','創世轉生者'];
+const okSp=n=>(SPN[n].ul||0)<=pl()&&(!SPN[n].rbx||S.chars[n]);
+const NMU=x=>NM[x].filter(okSp);
+const SPNU=()=>Object.keys(SPN).filter(okSp);
+{
+const mix=(c,a)=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(v+(255-v)*a);return '#'+[n>>16&255,n>>8&255,n&255].map(f).map(v=>v.toString(16).padStart(2,'0')).join('')};
+const HC=['#7a4a2a','#ffb347','#4a3b2a','#e8c07a','#c98f4f','#f1d9a8','#2f4f6f','#8a5a3c','#b8a6ff','#ff9ac7','#5b6cff','#ffd25a','#8fd3ff','#ffb8d2','#ff8fa3','#6fcf97','#d8dbe8','#2a3350','#d9534f','#2bb7a0'];
+const OC=['#6aa8e8','#ffd1dc','#a6dd8f','#ffe3ec','#fff6dc','#e7f3ff','#7acb8a','#cdbfff','#7a4fc9','#2b2f6b','#ff9fc7','#eaf2ff','#fff3b0','#ffb347','#8fd3ff','#ff8fa3'];
+const EC=['#6b4a2f','#4a7cc4','#3d7a3d','#8a5a3c','#a0522d','#6fa8dc','#2f7fbf','#3d8a5a','#7a5cff','#c43d8f','#2f4fd4','#ff7fa0','#d2691e','#ff5f87','#8a5cff','#ffab1a'];
+const AC=['#ff6b6b','#ff8fa3','#ffd86b','#ff9f43','#8fd3ff','#c8a2ff','#8fe3a0','#ffb3d1'];
+const POOL=[['strawhat','bandana','ribbon','flower','none'],['chef','sheep','fishcap','leafhat','flower','ribbon'],['moon','witch','notes'],['crown','knight','honeychef'],['wreath','dragon'],['divine']];
+const STY=['short','twin','long','bun','side'];
+const DT=[['平凡卻很努力，是農場裡不可少的夥伴。','每天都笑咪咪地做著手邊的工作。','雖然是新手，但幹勁十足！'],['手藝很棒，常被鄰居們稱讚。','對自己的專業有著小小的堅持。','做出來的東西總是特別受歡迎。'],['身上帶著神祕的魔力，會讓農場變得不一樣。','只有在特別的夜晚才會現身。','溫柔的力量守護著整片田野。'],['光彩奪目，走到哪裡都是焦點。','傳說只要看見她，一整年都會好運。','擁有閃耀的力量與華麗的風采。'],['傳說中的存在，連四季都為之傾倒。','散發著不可思議的光輝。','只在最特別的時刻降臨農場。'],['創世級的神祕力量，萬物皆為之臣服。','超越稀有的唯一存在。','祂的出現，讓整個農場都閃閃發光。']];
+let seed=20270101;const rnd=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296},pk=a=>a[Math.floor(rnd()*a.length)];
+const ROLE=[['小學徒','小跑腿','見習生','小助手','送貨員','掃地工','點心童','背包客'],['工匠','商人','廚師','水手','獵人','嚮導','旅行家','畫師'],['守護者','魔法師','占卜師','劍士','弓手','歌姬','隱者','舞者'],['公主','騎士','賢者','女王','領主','祭司','獵手','工程師','船長'],['守護神','龍騎士','聖女','皇帝','大賢者','精靈王','審判者','星使','鍛造王'],['創世神','化身','永恆之王','終焉女神','萬象主','天命者','不滅帝','至高神']];
+CHD.forEach((c,k)=>{for(let r=0;r<6;r++)ROLE[r].forEach(ro=>{const n=CHT[k]+ro;if(SPN[n])return;
+ const h=pk(HC),acc=pk(POOL[r]),o=pk(OC),sp={r,h,hs:pk(STY),eye:pk(EC),o,o2:r?mix(o,.7):'#ffffff',acc,ac:pk(AC),hat:'#a6dd8f',d:n+'：'+pk(DT[r]),ul:c.s};
+ if(r>=2)sp.h2=mix(h,.55);
+ if(r===2){if(rnd()<.45){sp.wing='fairy';sp.wc=mix(o,.6)}if(rnd()<.3)sp.cape=pk(['#5a3a8a','#3a5a8a','#8a3a5a']);if(rnd()<.2)sp.elf=1}
+ if(r===3){sp.wing=pk(['fairy','angel']);sp.wc=mix(o,.7);if(rnd()<.4)sp.cape=pk(['#6fb4ff','#ff8fa3','#8fe3a0'])}
+ if(r===4){sp.wing=acc==='dragon'?'dragon':'angel';sp.wc=mix(o,.6);if(acc==='dragon')sp.tail=1;sp.o2='#8fe3a0'}
+ if(r===5){sp.wing='divine';sp.wc='#fff2c4';sp.o='#fffdf4';sp.o2='#ffd34d';sp.eye='#ffab1a'}
+ SPN[n]=sp;NM[RARN[r]].push(n)})});
+ RBN.forEach(x=>{const n='轉生·'+x,r=5,h=pk(HC),acc='divine',o=pk(OC),sp={r,h,hs:pk(STY),eye:'#ffab1a',o:'#fffdf4',o2:'#ffd34d',acc,ac:pk(AC),hat:'#a6dd8f',d:n+'：踏過輪迴之門的證明，只有轉生的農場主才能遇見。',ul:500,rbx:1,h2:mix(h,.55),wing:'divine',wc:'#fff2c4'};SPN[n]=sp;NM.UPR.push(n)})
+}
+
+/* ===== v2.7：轉生（Lv500）===== */
+const rbNeed=()=>500+50*(S.rb||0);
+const rbName=i=>i<10?RBT[i]:'轉生傳說 '+(i-9);
+function ttName(){return S.tt>=0&&S.tt<(S.rb||0)?rbName(S.tt):''}
+function ttPick(i){S.tt=i;save();draw()}
+function ttHtml(){const n=S.rb||0;if(!n)return '';return `<div style="margin-bottom:8px"><div style="font-size:12px">稱號：<b style="color:#d9547a">${ttName()||'（未選擇）'}</b></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="ghost" onclick="ttPick(-1)">不顯示</button>${Array.from({length:n},(_,i)=>`<button class="${S.tt===i?'':'ghost'}" onclick="ttPick(${i})">${rbName(i)}</button>`).join('')}</div></div>`}
+function rebirth(){const n=S.rb||0;if(pl()<rbNeed())return toast('等級還不夠');if(n>=30)return toast('已經轉生到最高次數');S.rb=n+1;const c='轉生·'+RBN[Math.min(n,9)];S.chars[c]=(S.chars[c]||0)+1;S.tt=n;toast('轉生成功！獲得稱號【'+rbName(n)+'】、專屬角色「'+c+'」，倉庫容量 +10,000,000');save();draw()}
+FEAT.push({id:'rebirth',n:'轉生',e:'star',lv:500,d:'Lv.500 開啟轉生。轉生不會重置任何東西：所有物品、功能、角色、等級都保留，還會得到永久倉庫容量 +10,000,000、經驗 +5%、賣價 +2%、一個專屬轉生稱號（可在個人檔案選擇）和一位轉生專屬角色。之後每 +50 級可以再轉生一次。'});
+FEAT.sort((a,b)=>a.lv-b.lv);
+Object.assign(SCF,{rebirth(){const n=S.rb||0,ok=pl()>=rbNeed(),nx=n<10?rbName(n):'轉生傳說 '+(n-9+1);
+ return backBtn('轉生')+`<div class="split"><div class="card center">${I('star',80)}<br><b style="font-size:18px">已轉生 ${n} 次</b><div style="font-size:12px;margin-top:6px">永久倉庫容量 +${(n*1e7).toLocaleString()}　經驗 +${n*5}%　賣價 +${n*2}%<br>目前稱號：${ttName()||'無'}</div></div><div class="card"><b>下一次轉生</b><div style="font-size:13px;margin:6px 0">需要等級：<b>Lv.${rbNeed()}</b>（你是 Lv.${pl()}）<br>獎勵：倉庫容量 +10,000,000、經驗 +5%、賣價 +2%（永久）<br>稱號：【${nx}】<br>專屬角色：轉生·${RBN[Math.min(n,9)]}（UPR）</div><button ${ok&&n<30?'':'disabled'} onclick="rebirth()">轉生</button><div style="font-size:12px;margin-top:8px;color:#8a7b6a">轉生不會重置等級、物品或功能，只會加上永久加成。</div></div></div>`}});
+
+/* ===== v2.8：玩具王國系統（溫室 Lv63、農場裝飾 Lv79、寵物進化 Lv93）；轉生加強 ===== */
+const DECO=[['玩具積木屋','x',1],['糖果路燈','s',1],['彩虹旋轉木馬','x',2],['棉花糖噴泉','s',2],['發條風車','x',2],['星光燈飾','s',2],['熊熊沙發','x',3],['泰迪守衛','s',3],['玩具城堡','x',5],['彩虹拱門','s',5]].map((d,i)=>({id:'dc'+i,n:d[0],t:d[1],v:d[2],gold:Math.round(200000*Math.pow(i+1,1.7)/1000)*1000,m:CHD[0].mats[i%5],q:20*(i+1)}));
+DECO.forEach((d,i)=>{const h=i*36+20,C=`hsl(${h},70%,72%)`,D=`hsl(${h},60%,48%)`;G[d.id]=`<rect x="8" y="22" width="32" height="20" rx="3" fill="${C}"/><path d="M5 24L24 6L43 24Z" fill="${D}"/><rect x="19" y="30" width="10" height="12" rx="2" fill="#fff"/><circle cx="24" cy="18" r="3" fill="#ffd34d"/>`});
+function dcB(t){S.dc=S.dc||{};return DECO.reduce((s,d)=>s+(S.dc[d.id]&&d.t===t?d.v:0),0)/100}
+function xpMul(){return 1+dcB('x')+(S.rb||0)*.05+sysB('x')}
+function sellMul(){return 1+dcB('s')+(S.rb||0)*.02+sysB('s')}
+function dcBuy(i){const d=DECO[i];S.dc=S.dc||{};if(S.dc[d.id])return;if(S.gold<d.gold)return toast('金幣不夠');if(bag(d.m.id)<d.q)return toast('材料不夠');S.gold-=d.gold;add(d.m.id,-d.q);S.dc[d.id]=1;toast(d.n+' 擺好了！');draw()}
+const CAREH=[12,18,24,36],PEV=[['貓咪',0],['彩虹貓',1],['星光貓',2],['玩具王貓',3]];
+function careH(){return CAREH[S.pe||0]}
+function peCost(n){const m=CHD[0].mats;return [[[m[0],100],[m[1],100]],[[m[2],300],[m[3],300]],[[m[4],600],[m[0],200],[m[1],200],[m[2],200],[m[3],200]]][n].concat([[null,[5e6,3e7,15e7][n]]])}
+function peUp(){const n=S.pe||0;if(n>=3)return;const c=peCost(n),g=c[c.length-1][1];if(S.gold<g||c.slice(0,-1).some(([m,q])=>bag(m.id)<q))return toast('材料或金幣不夠');S.gold-=g;c.slice(0,-1).forEach(([m,q])=>add(m.id,-q));S.pe=n+1;toast('進化成「'+PEV[S.pe][0]+'」！照顧時間 '+careH()+' 小時');draw()}
+function ghGet(){S.gh=S.gh||{p:Array(12).fill(null),sel:null};return S.gh}
+function ghInfo(id){if(CROPS[id])return {min:CROPS[id].min,tree:CROPS[id].tree};const x=CHD[0].crops.find(y=>y.id===id);return x?{min:x.min,tree:x.tree}:null}
+const ghMin=id=>Math.max(1,ghInfo(id).min*.8);
+function ghList(){return Object.keys(CROPS).filter(k=>CROPS[k].lv<=pl()).concat(CHD[0].crops.filter(x=>x.lv<=pl()).map(x=>x.id))}
+function ghPlant(i){const z=ghGet();if(z.p[i])return;if(!z.sel||bag('seed_'+z.sel)<1)return toast('先選作物，並且要有種子');add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++;draw()}
+function ghH1(i,z){const p=z.p[i];if(!p||now()-p.t<ghMin(p.c)*60000)return 0;add(p.c,5);add('seed_'+p.c,3);S.st.harv+=5;z.p[i]=ghInfo(p.c).tree?{c:p.c,t:now()}:null;addR(hx());addF(hx());drop();return 1}
+function ghHarv(i){const z=ghGet();if(!z.p[i])return ghPlant(i);if(whFull())return WHW();if(!ghH1(i,z))return toast('還沒熟喔');draw()}
+function ghAll(){const z=ghGet();if(whFull())return WHW();let n=0,m=0;z.p.forEach((p,i)=>{if(p&&ghH1(i,z))n++;if(!z.p[i]&&z.sel&&bag('seed_'+z.sel)>0){add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++;m++}});toast(`收成 ${n} 塊、種下 ${m} 塊`);draw()}
+function ghSel(c){ghGet().sel=c;draw()}
+FEAT.push({id:'gh',n:'溫室',e:'map',lv:63,d:'12 塊玻璃農田，不受季節影響，作物生長快 20%，每塊收 5 個作物、掉 3 個種子。可以種農場和玩具王國已解鎖的作物。'},
+ {id:'deco',n:'農場裝飾',e:'dc8',lv:79,d:'買下玩具王國的裝飾品擺在農場，每件提供永久的經驗或賣價加成，10 件全買可以經驗 +13%、賣價 +13%。'},
+ {id:'petev',n:'寵物進化',e:'cat',lv:93,d:'把貓咪進化 3 次，每次進化照顧農場的時間更長：12 → 18 → 24 → 36 小時。'});
+FEAT.sort((a,b)=>a.lv-b.lv);
+Object.assign(SCF,{gh(){const z=ghGet(),t=now(),ls=ghList();
+ const cells=z.p.map((p,i)=>{if(!p)return `<div onclick="ghPlant(${i})" style="background:#dff3ff;border-radius:10px;height:62px;display:flex;align-items:center;justify-content:center;color:#7aa;cursor:pointer">+</div>`;const left=ghMin(p.c)*60000-(t-p.t),ok=left<=0;return `<div onclick="ghHarv(${i})" style="background:${ok?'#fff5d6':'#dff3ff'};border:2px solid ${ok?'#f5a000':'#bfe3f7'};border-radius:10px;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;cursor:pointer">${I(ok?p.c:'seed_'+p.c,30)}${ok?'可收成':fmt(left)}</div>`}).join('');
+ const chips=ls.map(k=>`<div class="seed ${z.sel===k?'on':''}" onclick="ghSel('${k}')">${I('seed_'+k,18)} ${IT[k].n} <small>×${bag('seed_'+k)}</small></div>`).join('');
+ return backBtn('溫室')+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));gap:5px">${cells}</div><div style="margin-top:8px"><button onclick="ghAll()">一鍵收成＋補種</button></div></div><div class="card"><b>選擇作物</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${chips}</div><div style="font-size:12px">玻璃溫室不受季節影響，生長時間 ×0.8。種子要自己有（農場收成會掉種子）。</div></div></div>`},
+ deco(){const rows=DECO.map((d,i)=>{const own=S.dc&&S.dc[d.id],ok=S.gold>=d.gold&&bag(d.m.id)>=d.q;return `<div class="row">${I(d.id,36)}<span class="g"><b>${d.n}</b>　<small>${d.t==='x'?'經驗':'賣價'} +${d.v}%</small><br><small>${I('coin',14)}${d.gold.toLocaleString()}　${I(d.m.id,16)}${d.m.n} ${bag(d.m.id)}/${d.q}</small></span>${own?'<b style="color:#2e9b4e">已擺放</b>':`<button ${ok?'':'disabled'} onclick="dcBuy(${i})">購買</button>`}</div>`}).join('');
+  return backBtn('農場裝飾')+`<div class="card fill"><div style="font-size:13px;margin-bottom:6px">目前加成：經驗 <b>+${Math.round((xpMul()-1)*100)}%</b>　賣價 <b>+${Math.round((sellMul()-1)*100)}%</b>（含轉生加成）</div>${rows}</div>`},
+ petev(){const n=S.pe||0,nx=n<3?peCost(n):null;
+  return backBtn('寵物進化')+`<div class="split"><div class="card center">${I('cat',80)}<br><b>${PEV[n][0]}</b><div style="font-size:12px">進化 ${n}／3　照顧時間 ${careH()} 小時</div></div><div class="card">${nx?`<b>進化成「${PEV[n+1][0]}」（${CAREH[n+1]} 小時）</b><div style="margin:6px 0;font-size:13px">金幣 ${nx[nx.length-1][1].toLocaleString()}<br>${nx.slice(0,-1).map(([m,q])=>I(m.id,18)+m.n+' '+bag(m.id)+'/'+q).join('　')}</div><button onclick="peUp()">進化</button>`:'<b>已經進化到最高等級！</b>'}</div></div>`}});
+/* ===== v3.0：第 2～10 章系統（26 個） ===== */
+const SYSD=[{"id":"sy_dock","k":1,"lv":126,"n":"碼頭與漁船隊","t":"prod","d":"船隊自動出海，離線也能收魚！每小時累積收益（最多 12 小時），可升級船隊。","per":1.6,"items":["x1p0","x1p1","x1p2"]},{"id":"sy_inn","k":1,"lv":156,"n":"海島民宿","t":"prod","d":"接待旅客，每小時產出大量金幣（最多累積 12 小時），可升級客房。","per":4},{"id":"sy_pearl","k":1,"lv":186,"n":"珍珠養殖","t":"plot","d":"海貝放養 6 小時得珍珠，珍珠賣價很高。","slots":6,"mins":360,"pn":"養殖珍珠","pm":5,"yd":3},{"id":"sy_mine","k":2,"lv":226,"n":"礦坑探險","t":"disp","d":"派探險隊下礦，時間越長掉越多礦石與材料。可擴充探險隊數量。","sp":"礦石","sl":"探險隊"},{"id":"sy_wood","k":2,"lv":256,"n":"伐木場","t":"plot","d":"種樹、砍伐得木材。","slots":6,"mins":180,"pn":"原木","pm":5,"yd":3},{"id":"sy_forge2","k":2,"lv":286,"n":"工匠合成台","t":"craft","d":"把低階素材合成高階素材。","rec":[["銅錠",[["x2m0",3],["x2m4",2]]],["銀錠",[["x2m1",3],["x2m4",2]]],["優質木板",[["x2m2",3],["x2p0",2],["x2c0",2]]],["琥珀飾品",[["x2m3",3],["x2m0",2],["x2m1",2],["x2c3",2]]]]},{"id":"sy_icefish","k":3,"lv":326,"n":"冰釣","t":"prod","d":"在冰洞釣冬季限定魚，每小時累積（最多 12 小時）。","per":1.6,"items":["x3p0","x3p1","x3p2"]},{"id":"sy_spa","k":3,"lv":356,"n":"溫泉旅館","t":"buff","d":"泡溫泉提供 8 小時經驗加成。","offers":[{"n":"暖暖溫泉","t":"x","p":0.5,"h":8,"need":[["x3m2",5]],"g":8},{"n":"豪華雙人湯","t":"b","p":0.3,"h":12,"need":[["x3m2",10],["x3m1",10]],"g":20}]},{"id":"sy_carve","k":3,"lv":386,"n":"冰雕節","t":"craft","d":"每週活動：用冰晶雕刻出高價冰雕，拿去賣！","rec":[["小雪人",[["x3m0",3],["x3m1",2]]],["冰雕天鵝",[["x3m0",4],["x3c1",3],["x3m4",2]]],["冰晶燈",[["x3m0",5],["x3m2",3],["x3p0",2]]],["冰雪城堡",[["x3m0",8],["x3m3",4],["x3c4",3],["x3p2",2]]]]},{"id":"sy_canal","k":4,"lv":426,"n":"地下水渠","t":"upg","d":"灌溉水渠，每升一級永久經驗 +2%、賣價 +2%（最高 10 級）。","x":0.02,"s":0.02,"max":10},{"id":"sy_arch","k":4,"lv":456,"n":"考古挖掘","t":"disp","d":"派考古隊挖掘，挖出高價古文物。","sp":"古文物","sl":"考古隊"},{"id":"sy_caravan","k":4,"lv":486,"n":"商隊貿易","t":"prod","d":"派駱駝商隊走固定路線，離線也能賺錢。","per":4},{"id":"sy_wind","k":5,"lv":526,"n":"風能發電","t":"prod","d":"風車產電，電力可以賣錢，每小時累積（最多 12 小時）。","per":0.8,"items":["y5wind"],"extra":[{"id":"y5wind","n":"電力","sell":0.25}]},{"id":"sy_sky","k":5,"lv":556,"n":"浮空農場","t":"plot","d":"天空城專用立體農田，3 層共 9 塊。","slots":9,"mins":240,"pn":"天空穀物","pm":5,"yd":3},{"id":"sy_mkt","k":5,"lv":586,"n":"天空市集","t":"mkt","d":"每小時刷新的交易所訂單，價格比一般訂單更好。"},{"id":"sy_crystal","k":6,"lv":626,"n":"水晶礦脈","t":"plot","d":"水晶隨時間生長，採收。","slots":8,"mins":480,"pn":"水晶簇","pm":5,"yd":3},{"id":"sy_lake","k":6,"lv":656,"n":"地底湖釣魚","t":"prod","d":"在發光湖裡釣發光魚，每小時累積（最多 12 小時）。","per":1.6,"items":["x6p0","x6p1","x6p2"]},{"id":"sy_lava","k":6,"lv":686,"n":"熔岩鍛造","t":"craft","d":"把礦材放進熔岩爐，鍛造高價裝備。","rec":[["熔鑄鐵錠",[["x6m2",3],["x6m3",2]]],["熔岩寶劍",[["x6m2",5],["x6m3",3],["x6m0",2]]],["地心盾",[["x6m2",6],["x6m1",4],["x6c1",3]]],["幽光燈",[["x6m4",6],["x6m0",4],["x6m3",2],["x6p1",2]]]]},{"id":"sy_potion","k":7,"lv":726,"n":"魔藥調製","t":"buff","d":"組合材料調製藥水，喝下後有限時加成。","offers":[{"n":"經驗藥水","t":"x","p":0.4,"h":4,"need":[["x7m0",3],["x7c0",5]],"g":5},{"n":"財富藥水","t":"s","p":0.4,"h":4,"need":[["x7m1",3],["x7c1",5]],"g":5},{"n":"全能藥水","t":"b","p":0.25,"h":6,"need":[["x7m0",5],["x7m1",5],["x7m4",2]],"g":12}]},{"id":"sy_magic","k":7,"lv":756,"n":"魔法課程","t":"skill","d":"修習魔法技能，永久強化經驗、賣價、倉庫容量與農田收成。","max":20},{"id":"sy_familiar","k":7,"lv":786,"n":"使魔召喚","t":"disp","d":"召喚使魔派遣出任務，帶回契約與材料。","sp":"使魔契約","sl":"使魔"},{"id":"sy_zerog","k":8,"lv":826,"n":"無重力農場","t":"plot","d":"農田多一層，產量 +50%。","slots":12,"mins":300,"pn":"無重力作物","pm":5,"yd":4.5},{"id":"sy_planet","k":8,"lv":856,"n":"星球探索","t":"disp","d":"派機器人探索星球，帶回稀有資源。","sp":"星球樣本","sl":"探索機"},{"id":"sy_robot","k":8,"lv":886,"n":"機器人助手","t":"robot","d":"自動收成與補種所有已開放地圖的農田與動物。","max":10},{"id":"sy_trial","k":9,"lv":956,"n":"神殿試煉","t":"trial","d":"每週 5 個挑戰，完成領取豐厚獎勵。"},{"id":"sy_hall","k":9,"lv":986,"n":"傳說農場名人堂","t":"hall","d":"記錄你的傳說成就，並看全服農場排名。"}];
+const sysO=id=>SYSD.find(x=>x.id===id);
+const rnd3=x=>{if(x<=0)return 0;const d=Math.floor(Math.log10(x))-2;return d>0?Math.round(x/Math.pow(10,d))*Math.pow(10,d):Math.round(x)};
+const syB=o=>CHD[o.k].b;
+function syS(id){S.sy=S.sy||{};return S.sy[id]=S.sy[id]||{}}
+const syIc=(h,i)=>{const C=`hsl(${h},70%,72%)`,D=`hsl(${h},60%,45%)`;return [`<path d="M24 6L38 17L32 42H16L10 17Z" fill="${C}"/><path d="M10 17H38M24 6L18 17L24 42L30 17Z" stroke="${D}" stroke-width="1.6" fill="none"/>`,`<circle cx="24" cy="26" r="15" fill="${C}"/><circle cx="19" cy="21" r="4" fill="#fff" opacity=".6" stroke="none"/>`,`<rect x="8" y="18" width="32" height="22" rx="4" fill="${C}"/><path d="M8 22H40" stroke="${D}" stroke-width="3"/><circle cx="24" cy="30" r="4" fill="${D}" stroke="none"/>`,`<path d="M24 6L28 18L41 18L31 26L35 40L24 31L13 40L17 26L7 18L20 18Z" fill="${C}"/>`,`<path d="M10 40Q14 14 36 8Q36 30 14 42Z" fill="${C}"/><path d="M12 40L34 12" stroke="${D}" stroke-width="2"/>`][i%5]};
+const syBld=h=>`<rect x="8" y="22" width="32" height="20" rx="3" fill="hsl(${h},70%,72%)"/><path d="M5 24L24 6L43 24Z" fill="hsl(${h},60%,48%)"/><rect x="19" y="30" width="10" height="12" rx="2" fill="#fff"/><circle cx="24" cy="18" r="3" fill="#ffd34d"/>`;
+SYSD.forEach((o,n)=>{const c=CHD[o.k],b=c.b,h=o.k*37+n*29+60;G[o.id]=syBld(h);
+ if(o.t==='plot'){o.pid='y'+o.id;G[o.pid]=syIc(h+40,n);IT[o.pid]={n:o.pn,e:o.pid,sell:rnd3(b*o.pm),leg:1}}
+ if(o.t==='disp'){o.pid='y'+o.id;G[o.pid]=syIc(h+40,n+2);IT[o.pid]={n:o.sp,e:o.pid,sell:rnd3(b*2),leg:1}}
+ (o.extra||[]).forEach((x,i)=>{G[x.id]=syIc(h+60,n+i);IT[x.id]={n:x.n,e:x.id,sell:rnd3(b*x.sell),leg:1}});
+ if(o.t==='craft'){const r={};o.rec.forEach(([nm,ing],i)=>{const id=o.id+'_'+i,cost=ing.reduce((s,[x,q])=>s+q*(IT[x]&&IT[x].sell||c.mv),0);G[id]=syIc(h+i*50,n+i);IT[id]={n:nm,e:id,sell:rnd3(cost*(2+.4*i)),leg:1};r[id]=Object.fromEntries(ing)});
+  MKS[o.id]={t:o.n,say:o.d,r};Object.assign(REC,r)}
+ if(o.t==='mkt'){VEH.mkt={n:'天空市集',cd:36e5,m:2.5,dm:1,ck:o.k,cnt:3};G.mkt=G.plane}
+ FEAT.push({id:o.id,n:o.n,e:o.id,lv:o.lv,d:o.d})});
+FEAT.sort((a,b)=>a.lv-b.lv);
+/* 加成匯總 */
+function bfP(t){S.bf=S.bf||{};return ['x','s'].includes(t)?(S.bf[t]&&S.bf[t].u>now()?S.bf[t].p:0):0}
+function skL(k){const s=S.sy&&S.sy.sy_magic;return (s&&s.l&&s.l[k])||0}
+function upL(id){const s=S.sy&&S.sy[id];return (s&&s.lv)||0}
+function sysB(t){let v=bfP(t);const u=SYSD.find(x=>x.id==='sy_canal');v+=upL('sy_canal')*(u?u[t]:0);v+=skL(t)*.01;return v}
+function skW(){return skL('w')*2e6}
+function yBonus(){const e=skL('y')*.1;return Math.floor(e)+(Math.random()<e%1?1:0)}
+/* 通用素材 */
+const cMat=(k)=>CHD[k].mats[Math.floor(Math.random()*5)].id;
+function upCost(o,lv){const b=syB(o),m=CHD[o.k].mats[lv%5];return {g:Math.round(b*30*Math.pow(lv,1.6)),m,q:10*lv}}
+function upPay(o,c){if(S.gold<c.g||bag(c.m.id)<c.q){toast('金幣或材料不夠');return 0}S.gold-=c.g;add(c.m.id,-c.q);return 1}
+const needH=(c)=>`${I('coin',14)}${c.g.toLocaleString()}　${I(c.m.id,16)}${c.m.n} ${bag(c.m.id)}/${c.q}`;
+/* 累積型 */
+function prG(o){const s=syS(o.id);if(!s.lv){s.lv=1;s.t=now()}return s}
+const prGph=(o,s)=>Math.round(syB(o)*o.per*Math.pow(s.lv,.9));
+function prPend(o){const s=prG(o),h=Math.min(12,(now()-s.t)/36e5);return {h,g:Math.floor(h*prGph(o,s)),n:o.items?Math.floor(h*s.lv*1.5):0}}
+function prCollect(id){const o=sysO(id),s=prG(o),p=prPend(o);if(p.g<1&&!p.n)return toast('還沒有收益');if(p.n&&whFull())return WHW();S.gold+=p.g;for(let i=0;i<p.n;i++)add(o.items[i%o.items.length],1);s.t=now();addR(hx());addF(hx());toast('收益：金幣 +'+p.g.toLocaleString()+(p.n?'，物品 +'+p.n:''));draw()}
+function prUp(id){const o=sysO(id),s=prG(o);if(s.lv>=20)return toast('已經最高等級');const c=upCost(o,s.lv);if(!upPay(o,c))return;prCollect0(o,s);s.lv++;toast('升級成功 Lv.'+s.lv);draw()}
+function prCollect0(o,s){const p=prPend(o);S.gold+=p.g;for(let i=0;i<p.n;i++)add(o.items[i%o.items.length],1);s.t=now()}
+/* 農田型 */
+function plG(o){const s=syS(o.id);if(!s.p)s.p=Array(o.slots).fill(null);return s}
+const plCost=o=>Math.round(syB(o)*1.5);
+function plPlant(id,i){const o=sysO(id),s=plG(o);if(s.p[i])return;if(S.gold<plCost(o))return toast('金幣不夠');S.gold-=plCost(o);s.p[i]={t:now()};draw()}
+function plH1(o,s,i){const p=s.p[i];if(!p||now()-p.t<o.mins*60000)return 0;const q=Math.floor(o.yd)+(Math.random()<o.yd%1?1:0);add(o.pid,q);s.p[i]=null;addR(hx());addF(hx());return 1}
+function plHarv(id,i){const o=sysO(id),s=plG(o);if(!s.p[i])return plPlant(id,i);if(whFull())return WHW();if(!plH1(o,s,i))return toast('還沒好喔');draw()}
+function plAll(id){const o=sysO(id),s=plG(o);if(whFull())return WHW();let n=0,m=0;s.p.forEach((p,i)=>{if(p&&plH1(o,s,i))n++;if(!s.p[i]&&S.gold>=plCost(o)){S.gold-=plCost(o);s.p[i]={t:now()};m++}});toast(`收成 ${n}、重新放養 ${m}`);draw()}
+/* 派遣型 */
+function dpG(o){const s=syS(o.id);if(!s.n){s.n=1;s.sl=[null,null,null]}return s}
+const DPT=[['短程',30,2,3,1],['中程',120,10,12,3],['長程',480,45,50,10]];
+function dpGo(id,i,t){const o=sysO(id),s=dpG(o);if(s.sl[i])return;s.sl[i]={t,e:now()+DPT[t][1]*60000};draw()}
+function dpGet(id,i){const o=sysO(id),s=dpG(o),a=s.sl[i];if(!a||now()<a.e)return;if(whFull())return WHW();const T=DPT[a.t],b=syB(o);const g=Math.round(b*T[2]*(1+Math.random()*.3));S.gold+=g;for(let j=0;j<T[3];j++)add(cMat(o.k),1);add(o.pid,T[4]);s.sl[i]=null;addR(hx()*T[4]);addF(hx()*T[4]);toast(`${o.sl}回來了：金幣 +${g.toLocaleString()}、材料 +${T[3]}、${o.sp} +${T[4]}`);draw()}
+function dpSlot(id){const o=sysO(id),s=dpG(o);if(s.n>=3)return;const g=Math.round(syB(o)*100*Math.pow(5,s.n-1));if(S.gold<g)return toast('金幣不夠');S.gold-=g;s.n++;toast('新增一支'+o.sl);draw()}
+/* buff */
+function bfBuy(id,i){const o=sysO(id),f=o.offers[i],b=syB(o),g=Math.round(b*f.g);if(S.gold<g||f.need.some(([x,q])=>bag(x)<q))return toast('金幣或材料不夠');S.bf=S.bf||{};const ts=f.t==='b'?['x','s']:[f.t];
+ if(ts.some(t=>S.bf[t]&&S.bf[t].u>now()&&S.bf[t].p>f.p))return toast('目前已經有更強的效果');
+ S.gold-=g;f.need.forEach(([x,q])=>add(x,-q));ts.forEach(t=>{const cur=S.bf[t];S.bf[t]={p:f.p,u:(cur&&cur.u>now()&&cur.p===f.p?cur.u:now())+f.h*36e5}});toast(f.n+' 生效！');draw()}
+/* 技能 */
+const SKL=[['x','經驗學','經驗 +1%／級'],['s','商業學','賣價 +1%／級'],['w','倉儲學','倉庫容量 +2,000,000／級'],['y','豐收學','章節地圖農田每塊多收 0.1 個／級']];
+function skUp(k){const o=sysO('sy_magic'),s=syS(o.id);s.l=s.l||{};const lv=s.l[k]||0;if(lv>=o.max)return toast('已經滿級');const c=upCost(o,lv+1);if(!upPay(o,c))return;s.l[k]=lv+1;draw()}
+/* 機器人 */
+function mpAllQ(k){const z=mpGet(k);z.p.forEach((p,i)=>{if(p&&!whFull()&&mpHarv1(k,i,z)){}if(!z.p[i]&&bag('seed_'+z.sel)>0){add('seed_'+z.sel,-1);z.p[i]={c:z.sel,t:now()};S.st.plant++}});CHD[k].ani.forEach((x,j)=>{if(!whFull())mpAni(k,j,1)})}
+function robTick(){const s=S.sy&&S.sy.sy_robot;if(!s||!s.lv||now()<(s.nx||0))return;s.nx=now()+(40-3*s.lv)*6e4;CHD.forEach((c,k)=>{if(pl()>=c.s&&S.mp&&S.mp[k])mpAllQ(k)});if(['farm','feat'].includes(cur.s)&&/^(map|sy_)/.test(cur.a||''))draw()}
+setInterval(robTick,20000);setTimeout(robTick,3000);
+function rbUp(){const o=sysO('sy_robot'),s=syS(o.id);if(!s.lv)s.lv=0;if(s.lv>=o.max)return toast('已經最高等級');const c=upCost(o,s.lv+1);if(!upPay(o,c))return;s.lv++;s.nx=0;draw()}
+function upUp(id){const o=sysO(id),s=syS(id);s.lv=s.lv||0;if(s.lv>=o.max)return toast('已經滿級');const c=upCost(o,s.lv+1);if(!upPay(o,c))return;s.lv++;draw()}
+/* 試煉 */
+const TRL=[['harv','收成作物',4000],['craft','製作物品',600],['sold','賣出物品',3000],['order','完成訂單',80],['ani','收動物產物',500]];
+const tpWk=()=>Math.floor((now()+8*36e5-4*864e5)/6048e5);
+function tpG(){const w=tpWk();if(!S.tp||S.tp.w!==w)S.tp={w,b:Object.assign({},S.st),d:{}};return S.tp}
+function tpClaim(i){const s=tpG(),T=TRL[i],c=CHD[9],need=Math.round(T[2]*qm()),cur=(S.st[T[0]]||0)-(s.b[T[0]]||0);if(s.d[i]||cur<need)return;s.d[i]=1;const g=Math.round(c.b*(i+1)*3);S.gold+=g;S.dia+=300*(i+1);add(c.mats[i].id,100);toast('試煉完成！金幣 +'+g.toLocaleString()+'、鑽石 +'+300*(i+1)+'、'+c.mats[i].n+' +100');draw()}
+/* 畫面 */
+const syFmt=h=>fmt(h);
+Object.assign(SCF,{});
+SYSD.forEach(o=>{const id=o.id;SCF[id]=()=>{const c=CHD[o.k],b=c.b;
+ if(o.t==='mkt')return vScr('mkt');
+ if(o.t==='prod'){const s=prG(o),p=prPend(o),nx=s.lv<20?upCost(o,s.lv):null;
+  return backBtn(o.n)+`<div class="split"><div class="card center">${I(id,80)}<br><b>${o.n} Lv.${s.lv}</b><div style="font-size:12px;margin-top:6px">每小時 ${I('coin',14)}${prGph(o,s).toLocaleString()}${o.items?`＋物品 ${Math.round(s.lv*1.5)} 個`:''}</div></div><div class="card"><div>已累積 <b>${syFmt(p.h*36e5)}</b>（最多 12 小時）<br>可收：${I('coin',14)}${p.g.toLocaleString()}${p.n?'　物品 '+p.n+' 個':''}</div><div style="margin-top:8px"><button onclick="prCollect('${id}')">收取</button> ${nx?`<button class="ghost" onclick="prUp('${id}')">升級 Lv.${s.lv+1}</button><div style="font-size:12px;margin-top:6px">${needH(nx)}</div>`:'<b>已最高等級</b>'}</div></div></div>`}
+ if(o.t==='plot'){const s=plG(o),t=now(),cells=s.p.map((p,i)=>{if(!p)return `<div onclick="plPlant('${id}',${i})" style="background:#e9d3b0;border-radius:10px;height:62px;display:flex;align-items:center;justify-content:center;color:#a98;cursor:pointer">+</div>`;const left=o.mins*60000-(t-p.t),ok=left<=0;return `<div onclick="plHarv('${id}',${i})" style="background:${ok?'#fff5d6':'#e9d3b0'};border:2px solid ${ok?'#f5a000':'transparent'};border-radius:10px;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;cursor:pointer">${I(ok?o.pid:o.id,30)}${ok?'可收成':fmt(left)}</div>`}).join('');
+  return backBtn(o.n)+`<div class="split"><div class="card"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:5px">${cells}</div><div style="margin-top:8px"><button onclick="plAll('${id}')">一鍵收成＋重新放養</button></div></div><div class="card">${I(o.pid,48)} <b>${o.pn}</b> ×${bag(o.pid)}<br><small>賣價 ${IT[o.pid].sell.toLocaleString()}　每塊收 ${o.yd} 個　${o.mins} 分鐘<br>放養一次要 ${I('coin',14)}${plCost(o).toLocaleString()}</small></div></div>`}
+ if(o.t==='disp'){const s=dpG(o),t=now(),rows=s.sl.slice(0,s.n).map((a,i)=>{if(!a)return `<div class="row"><span class="g"><b>${o.sl} ${i+1}</b>：待命</span>${DPT.map((T,j)=>`<button class="ghost" onclick="dpGo('${id}',${i},${j})">${T[0]} ${T[1]>=60?T[1]/60+'時':T[1]+'分'}</button>`).join('')}</div>`;const w=a.e-t;return `<div class="row"><span class="g"><b>${o.sl} ${i+1}</b>：${DPT[a.t][0]}任務中</span><button ${w<=0?'':'class="ghost" disabled'} onclick="dpGet('${id}',${i})">${w<=0?'收取':fmt(w)}</button></div>`}).join('');
+  const sg=Math.round(b*100*Math.pow(5,s.n-1));
+  return backBtn(o.n)+`<div class="split"><div class="card center">${I(id,80)}<br><b>${o.n}</b><div style="font-size:12px">${o.sp} ×${bag(o.pid)}（賣 ${IT[o.pid].sell.toLocaleString()}）</div></div><div class="card">${rows}${s.n<3?`<div style="margin-top:8px"><button class="ghost" onclick="dpSlot('${id}')">新增一支${o.sl}（${I('coin',14)}${sg.toLocaleString()}）</button></div>`:''}<div style="font-size:12px;margin-top:6px">短程：金幣＋3 材料＋1 ${o.sp}；中程：更多；長程：最豐厚。</div></div></div>`}
+ if(o.t==='buff'){S.bf=S.bf||{};const ac=['x','s'].map(t=>S.bf[t]&&S.bf[t].u>now()?(t==='x'?'經驗':'賣價')+' +'+Math.round(S.bf[t].p*100)+'%（剩 '+fmt(S.bf[t].u-now())+'）':'').filter(x=>x).join('　')||'沒有加成';
+  return backBtn(o.n)+`<div class="card fill"><div style="margin-bottom:6px">目前：<b>${ac}</b></div>${o.offers.map((f,i)=>`<div class="row"><span class="g"><b>${f.n}</b>　<small>${f.t==='x'?'經驗':f.t==='s'?'賣價':'經驗＋賣價'} +${Math.round(f.p*100)}%　${f.h} 小時</small><br><small>${I('coin',14)}${Math.round(b*f.g).toLocaleString()}　${f.need.map(([x,q])=>I(IT[x].e,16)+IT[x].n+' '+bag(x)+'/'+q).join('　')}</small></span><button onclick="bfBuy('${id}',${i})">使用</button></div>`).join('')}</div>`}
+ if(o.t==='upg'){const s=syS(id),lv=s.lv||0,nx=lv<o.max?upCost(o,lv+1):null;
+  return backBtn(o.n)+`<div class="split"><div class="card center">${I(id,80)}<br><b>${o.n} Lv.${lv}／${o.max}</b><div style="font-size:12px">經驗 +${Math.round(lv*o.x*100)}%　賣價 +${Math.round(lv*o.s*100)}%</div></div><div class="card">${nx?`<b>升到 Lv.${lv+1}</b><div style="margin:6px 0;font-size:13px">${needH(nx)}</div><button onclick="upUp('${id}')">升級</button>`:'<b>已滿級</b>'}</div></div>`}
+ if(o.t==='skill'){const s=syS(id),L=s.l||{};
+  return backBtn(o.n)+`<div class="card fill">${SKL.map(([k,n,d])=>{const lv=L[k]||0,nx=lv<o.max?upCost(o,lv+1):null;return `<div class="row"><span class="g"><b>${n} Lv.${lv}／${o.max}</b><br><small>${d}</small>${nx?`<br><small>${needH(nx)}</small>`:''}</span>${nx?`<button onclick="skUp('${k}')">升級</button>`:'<b>滿級</b>'}</div>`}).join('')}</div>`}
+ if(o.t==='robot'){const s=syS(id),lv=s.lv||0,nx=lv<o.max?upCost(o,lv+1):null;
+  return backBtn(o.n)+`<div class="split"><div class="card center">${I(id,80)}<br><b>機器人助手 Lv.${lv}／${o.max}</b><div style="font-size:12px">${lv?'每 '+(40-3*lv)+' 分鐘自動收成補種所有章節地圖與動物':'還沒啟動，升級後開始自動作業'}</div></div><div class="card">${nx?`<b>升到 Lv.${lv+1}</b><div style="margin:6px 0;font-size:13px">${needH(nx)}</div><button onclick="rbUp()">升級</button>`:'<b>已滿級</b>'}<div style="font-size:12px;margin-top:8px">會用各地圖目前選擇的作物補種，要有種子才會補。</div></div></div>`}
+ if(o.t==='trial'){const s=tpG(),c9=CHD[9];
+  return backBtn(o.n)+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">每週一重置。剩 ${fmt((tpWk()+1)*6048e5-8*36e5+4*864e5-now())}</div>${TRL.map((T,i)=>{const need=Math.round(T[2]*qm()),cur=Math.min(need,(S.st[T[0]]||0)-(s.b[T[0]]||0));return `<div class="row"><span class="g"><b>${T[1]} ${cur.toLocaleString()}／${need.toLocaleString()}</b><br><small>${I('coin',14)}${Math.round(c9.b*(i+1)*3).toLocaleString()}　${I('dia',14)}${300*(i+1)}　${c9.mats[i].n}×100</small></span><button ${s.d[i]?'class="ghost" disabled':cur>=need?'':'class="ghost" disabled'} onclick="tpClaim(${i})">${s.d[i]?'已領':'領取'}</button></div>`}).join('')}</div>`}
+ if(o.t==='hall'){const n=Object.keys(S.chars).filter(x=>S.chars[x]).length;
+  return backBtn(o.n)+`<div class="card fill"><div class="row">${I('star',44)}<span class="g"><b>${esc(S.prof.name||'農場主')}</b> ${ttName()?'【'+esc(ttName())+'】':''}<br><small>Lv.${pl()}　轉生 ${S.rb||0} 次　角色 ${n} 位　農田 ${S.plots.length} 塊</small></span></div><div style="font-size:12px;margin:6px 0">全服農場排名：</div>${typeof SCF.rank==='function'?SCF.rank().replace(/^.*?<div class="card fill">/s,'').replace(/<\/div>$/,''):''}</div>`}
+ return backBtn(o.n)+'<div class="card fill">…</div>'}});
 
 S.st=Object.assign({plant:0,craft:0,ani:0,pull:0,qd:0,harv:0,sold:0,fish:0,bug:0,frare:0,brare:0,trade:0,order:0,likes:0},S.st||{});
 if(!DEV){S.off=0;S.sx=''}
@@ -871,7 +1119,7 @@ function tabsH(scr){return `<div style="display:flex;gap:6px;margin-bottom:8px;f
 function seasBtn(){if(!DEV)return '';return `<button class="ghost" onclick="S.sx=S.sx===''?'S':S.sx==='S'?'W':'';draw()">季節：${S.sx?SN[S.sx]+'（測試）':'自動（'+SN[seas()]+'）'}</button>`}
 
 /* inventory */
-function whBar(){const u=whUsed(),c=whCap(),p=Math.min(100,u/c*100),L=pl()>=20,c2=whCost();return `<div style="font-size:12px;margin-bottom:6px"><b>倉庫容量</b> ${u.toLocaleString()} / ${c.toLocaleString()}，還可以裝 <b style="color:${c-u<c*.1?'#d9534f':'#2e9b4e'}">${Math.max(0,c-u).toLocaleString()}</b><div style="height:8px;background:#eadfcf;border-radius:4px;margin:4px 0"><div style="height:8px;width:${p}%;background:${p>90?'#d9534f':'#5bc77a'};border-radius:4px"></div></div>${L?`<button class="ghost" onclick="whBuy()">擴充 +500,000（木材、石頭、鐵礦石各 ${c2}）</button> <small>已擴充 ${S.wh||0}／20 次</small>`:'Lv.20 可以擴充倉庫'}</div>`}
+function whBar(){const u=whUsed(),c=whCap(),p=Math.min(100,u/c*100),L=pl()>=20,c2=whCost();return `<div style="font-size:12px;margin-bottom:6px"><b>倉庫容量</b> ${u.toLocaleString()} / ${c.toLocaleString()}，還可以裝 <b style="color:${c-u<c*.1?'#d9534f':'#2e9b4e'}">${Math.max(0,c-u).toLocaleString()}</b><div style="height:8px;background:#eadfcf;border-radius:4px;margin:4px 0"><div style="height:8px;width:${p}%;background:${p>90?'#d9534f':'#5bc77a'};border-radius:4px"></div></div>${L?`<button class="ghost" onclick="whBuy()">擴充 +${whGain().toLocaleString()}（木材、石頭、鐵礦石各 ${c2}）</button> <small>已擴充 ${S.wh||0}／${whMax()} 次，每升 1 級容量 +100,000</small>`:'Lv.20 可以擴充倉庫'}</div>`}
 SC.inv=function(){const t=TB.inv;let h;
  if(t==='it')h=Object.keys(IT).filter(k=>!IT[k].leg||bag(k)>0).map(k=>`<div class="it ${bag(k)?'':'zero'}">${ico(k)}<b>${IT[k].n}</b>×${bag(k)}</div>`).join('');
  else{const a=ownedSp(t);h=a.slice(0,300).map(id=>`<div class="it">${icoX(id)}${nameX(id)}<span>×${bag(id)}</span></div>`).join('')||'<div class="center">還沒有東西</div>';if(a.length>300)h+=`<div class="center">還有 ${a.length-300} 種沒顯示</div>`}
@@ -885,7 +1133,7 @@ function sq(id,v){const m=bag(id);let q=SELQ[id]||0;q=v==='all'?m:v==='clr'?0:Ma
 function sqAll(m){sellIds().forEach(id=>{SELQ[id]=m<0?0:m===0?bag(id):Math.max(0,bag(id)-1)});draw()}
 function sellSel(){const t=sellTot();if(!t.n)return toast('先選要賣的數量');
  for(const id in SELQ){const q=Math.min(SELQ[id]||0,bag(id));if(q>0){add(id,-q)}}
- S.gold+=t.g;S.st.sold+=t.n;addF(Math.min(1000,5*t.n));tut(2);SELQ={};toast(`賣出 ${t.n} 個，金幣+${t.g.toLocaleString()}`);draw()}
+ const gg=Math.round(t.g*sellMul());S.gold+=gg;S.st.sold+=t.n;addF(Math.min(1000,5*t.n));tut(2);SELQ={};toast(`賣出 ${t.n} 個，金幣+${gg.toLocaleString()}`);draw()}
 SC.sell=function(){const ids=sellIds();
  const rows=ids.map(id=>{const x=info(id),q=SELQ[id]||0;return `<div class="row">${icoX(id)}<span class="g">${nameX(id)}<br>持有 ${bag(id)}　單價 ${x.sell} ${I('coin',14)}</span><span class="q"><button class="ghost" onclick="sq('${id}',-10)">－10</button><button class="ghost" onclick="sq('${id}',-1)">－</button><b id="q_${id}" style="min-width:36px;text-align:center">${q}</b><button class="ghost" onclick="sq('${id}',1)">＋</button><button class="ghost" onclick="sq('${id}',10)">＋10</button><button class="ghost" onclick="sq('${id}','all')">全部</button><button class="ghost" onclick="sq('${id}','clr')">清除</button></span></div>`}).join('');
  const t=sellTot();
@@ -1031,7 +1279,7 @@ function farmScore(){let c=0;for(const n in S.chars)if(S.chars[n])c++;return pl(
 function rateOf(u){let s=0,n=0;for(const id in RATES){const r=RATES[id];if(r.t===u){s+=r.s;n++}}return {avg:n?s/n:0,n,sum:s}}
 function totalScore(u,base){const r=rateOf(u);return Math.round((base||0)+likeCnt(u,'farm')*30+r.sum*20)}
 function pubFarm(force){if(!DBH||!UID||!S.prof||!S.prof.pid)return;const t=Date.now();if(!force&&t-PUBT<6e4)return;PUBT=t;
- DBH.doc('farms/'+UID).set({pid:S.prof.pid,name:S.prof.name,av:S.prof.av,lv:pl(),np:S.plots.length,plots:S.plots.slice(0,120).map(p=>p?p.c:0),ani:Object.keys(S.ani),base:farmScore(),ts:t}).catch(()=>{})}
+ DBH.doc('farms/'+UID).set({pid:S.prof.pid,name:S.prof.name,av:S.prof.av,lv:pl(),np:S.plots.length,plots:S.plots.slice(0,120).map(p=>p?p.c:0),ani:Object.keys(S.ani),base:farmScore(),tt:ttName(),ts:t}).catch(()=>{})}
 setInterval(()=>pubFarm(),30000);
 function friendIds(){const o=[];FR.forEach(f=>{if(f.st==='ok'&&(f.from===UID||f.to===UID))o.push(f.from===UID?f.to:f.from)});return o}
 function starBtns(cur,fn){return [1,2,3,4,5].map(i=>`<span onclick="${fn}(${i})" style="cursor:pointer;font-size:26px;color:${i<=cur?'#f5a000':'#cfc6b8'}">★</span>`).join('')}
@@ -1041,7 +1289,7 @@ function visitOpen(u){VS.u=u;draw()}
 function farmView(u){const f=FARMS[u];if(!f)return '<div class="card fill">這位玩家還沒有農場資料（對方需要登入遊戲並設定個人檔案）。</div>';
  const r=rateOf(u),mine=(RATES[u+'_'+UID]||{}).s||0,lkd=LIKES[u+'_'+UID+'_farm'],back=LIKES[UID+'_'+u+'_farm'],cols=f.np<=9?3:f.np<=18?6:Math.min(10,Math.ceil(Math.sqrt(f.np*1.6)));
  const cells=(f.plots||[]).map(c=>`<div style="background:#e9d3b0;border-radius:8px;height:44px;display:flex;align-items:center;justify-content:center">${c?I(c,30):''}</div>`).join('');
- return backBtn('').replace(/<h2>.*<\/h2>/,'<h2>'+esc(f.name||'好友')+' 的農場</h2>').replace(/onclick="[^"]*"/,'onclick="VS.u=null;draw()"')+`<div class="split"><div class="card"><div style="display:flex;align-items:center;gap:8px">${I(f.av||'fairy',44)}<div><b>${esc(f.name)}</b><br><small>Lv.${f.lv}・${f.np} 塊農田・動物 ${(f.ani||[]).length} 種</small></div></div>
+ return backBtn('').replace(/<h2>.*<\/h2>/,'<h2>'+esc(f.name||'好友')+' 的農場</h2>').replace(/onclick="[^"]*"/,'onclick="VS.u=null;draw()"')+`<div class="split"><div class="card"><div style="display:flex;align-items:center;gap:8px">${I(f.av||'fairy',44)}<div><b>${esc(f.name)}</b>${f.tt?' <small style="color:#d9547a">【'+esc(f.tt)+'】</small>':''}<br><small>Lv.${f.lv}・${f.np} 塊農田・動物 ${(f.ani||[]).length} 種</small></div></div>
   <div style="margin:8px 0;font-size:13px">評價：${r.n?'<b style="color:#f5a000">'+r.avg.toFixed(1)+' ★</b>（'+r.n+' 人）':'還沒有人評價'}<br>讚：<b>${likeCnt(u,'farm')}</b>${back?'　<span style="color:#ff5f87">❤ 他也讚過你</span>':''}</div>
   <div style="font-size:12px">我的評價：</div><div>${starBtns(mine,'rateFarm')}</div>
   <div style="margin-top:8px"><button ${lkd?'disabled':''} onclick="likeFarm('${esc(u)}')">${lkd?'已按讚':pl()>=25?'按讚':'按讚（Lv.25 解鎖）'}</button></div></div>
@@ -1052,7 +1300,7 @@ Object.assign(SCF,{visit(){if(!DBH)return backBtn('好友農場')+`<div class="c
  const ids=friendIds();return backBtn('好友農場')+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">到「好友」加好友後，就能在這裡拜訪他們的農場。</div>${ids.map(u=>{const f=FARMS[u],r=rateOf(u),p=PL[u]||{};return `<div class="row">${I((f||p).av||'fairy',34)}<span class="g"><b>${esc((f||p).name||'玩家')}</b><br><small>${f?'Lv.'+f.lv+'・'+(r.n?r.avg.toFixed(1)+'★':'未評價')+'・讚 '+likeCnt(u,'farm'):'尚無農場資料'}</small></span><button onclick="visitOpen('${esc(u)}')">拜訪</button></div>`}).join('')||'<div>還沒有好友。</div>'}</div>`},
  rank(){if(!DBH)return backBtn('農場排行榜')+`<div class="card fill">要先登入才能看排行榜。<button onclick="fbLogin()">Google 登入</button></div>`;ensureFr();pubFarm();
  const fr=new Set(friendIds()),L=Object.keys(FARMS).map(u=>({u,f:FARMS[u],sc:totalScore(u,FARMS[u].base)})).sort((a,b)=>b.sc-a.sc),me=L.findIndex(x=>x.u===UID);
- return backBtn('農場排行榜')+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">分數＝等級＋農田＋角色＋圖鑑＋收到的讚與評價。${me>=0?'你目前第 <b>'+(me+1)+'</b> 名。':'設定個人檔案並登入後就會上榜。'}</div>${L.slice(0,50).map((x,i)=>{const r=rateOf(x.u);return `<div class="row" style="${x.u===UID?'background:#fff0f5;border-radius:10px':''}"><b style="width:28px;color:${i<3?'#f5a000':'#8a7b6a'}">${i+1}</b>${I(x.f.av||'fairy',32)}<span class="g"><b>${esc(x.f.name)}</b>${fr.has(x.u)?' <small style="color:#3d9bff">好友</small>':''}<br><small>Lv.${x.f.lv}・${r.n?r.avg.toFixed(1)+'★':'未評價'}・讚 ${likeCnt(x.u,'farm')}</small></span><b>${x.sc.toLocaleString()}</b></div>`}).join('')||'還沒有資料。'}</div>`}});
+ return backBtn('農場排行榜')+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">分數＝等級＋農田＋角色＋圖鑑＋收到的讚與評價。${me>=0?'你目前第 <b>'+(me+1)+'</b> 名。':'設定個人檔案並登入後就會上榜。'}</div>${L.slice(0,50).map((x,i)=>{const r=rateOf(x.u);return `<div class="row" style="${x.u===UID?'background:#fff0f5;border-radius:10px':''}"><b style="width:28px;color:${i<3?'#f5a000':'#8a7b6a'}">${i+1}</b>${I(x.f.av||'fairy',32)}<span class="g"><b>${esc(x.f.name)}</b>${x.f.tt?' <small style="color:#d9547a">【'+esc(x.f.tt)+'】</small>':''}${fr.has(x.u)?' <small style="color:#3d9bff">好友</small>':''}<br><small>Lv.${x.f.lv}・${r.n?r.avg.toFixed(1)+'★':'未評價'}・讚 ${likeCnt(x.u,'farm')}</small></span><b>${x.sc.toLocaleString()}</b></div>`}).join('')||'還沒有資料。'}</div>`}});
 {const _rf=renderFr;renderFr=function(){_rf();if(cur.s==='feat'&&cur.a==='visit')draw()}}
 function socListen(){DBH.collection('farms').limit(500).onSnapshot(s=>{const o=JSON.stringify(FARMS,(k,v)=>k==='ts'?0:v);FARMS={};s.docs.forEach(d=>FARMS[d.id]=d.data());if(o!==JSON.stringify(FARMS,(k,v)=>k==='ts'?0:v)&&cur.s==='feat'&&(cur.a==='visit'||cur.a==='rank'))draw()});
  DBH.collection('rates').limit(3000).onSnapshot(s=>{RATES={};s.docs.forEach(d=>RATES[d.id]=d.data());if(cur.s==='feat'&&(cur.a==='visit'||cur.a==='rank'))draw()})}
@@ -1138,7 +1386,7 @@ function draw(){save();drawTop();$('screen').innerHTML=SC[cur.s]();if(cur.s==='f
 if(!S.intro){S.intro=1;S.pend.push(1)}
 lvCheck();draw();
 function keepScroll(fn){const r=$('screen'),a=[r,...r.querySelectorAll('*')].map(e=>e.scrollTop);fn();const b=[$('screen'),...$('screen').querySelectorAll('*')];a.forEach((v,i)=>{if(v&&b[i])b[i].scrollTop=v})}
-setInterval(()=>{if(cur.s==='farm'){drawTop();setGrid()}else if(cur.s==='ani'){drawTop();$('screen').innerHTML=SC.ani()}else if(cur.s==='feat'&&cur.a==='quest'){ensureQ();const q=S.qd;if(q&&(q.ds!==QSEEN[0]||q.ws!==QSEEN[1]))keepScroll(()=>{$('screen').innerHTML=SC.feat()});else{const e=$('qcd');if(e&&q){const t=now();e.textContent=fmtD(QT==='w'?(q.ws+1)*6048e5-8*36e5+4*864e5-t:(q.ds+1)*36e5-t)}}}else if(cur.s==='feat'&&['fish','pet','bug','treasure','bank','flower','train','plane','hsr'].includes(cur.a)){keepScroll(()=>{$('screen').innerHTML=SC.feat()})}},1000);
+setInterval(()=>{if(cur.s==='farm'){drawTop();setGrid()}else if(cur.s==='ani'){drawTop();keepScroll(()=>{$('screen').innerHTML=SC.ani()})}else if(cur.s==='feat'&&cur.a==='quest'){ensureQ();const q=S.qd;if(q&&(q.ds!==QSEEN[0]||q.ws!==QSEEN[1]))keepScroll(()=>{$('screen').innerHTML=SC.feat()});else{const e=$('qcd');if(e&&q){const t=now();e.textContent=fmtD(QT==='w'?(q.ws+1)*6048e5-8*36e5+4*864e5-t:(q.ds+1)*36e5-t)}}}else if(cur.s==='feat'&&(['fish','pet','bug','treasure','bank','flower','train','plane','hsr'].includes(cur.a)||/^(map|veh)\d$|^gh$|^sy_/.test(cur.a))){keepScroll(()=>{$('screen').innerHTML=SC.feat()})}},1000);
 setInterval(()=>{if(cur.s==='farm')walkTick()},1700);
 </script>
 <script type="module">
