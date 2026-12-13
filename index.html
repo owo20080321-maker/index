@@ -195,7 +195,7 @@ const needFarm=n=>Math.max(10,r10(60*Math.pow(n,1.6)*ez(n)*(n<=30?.35:1))),needF
 let S={gold:50000,dia:20000,gd:0,fl:1,rl:1,fe:0,re:0,rw:1,plots:Array(9).fill(null),bag:{seed_wheat:10},ani:{chicken:{t:Date.now(),n:3}},day:'',buys:0,tut:0,off:0,ci:{last:'',n:0},pend:[],intro:0};
 try{const x=localStorage.getItem(KEY);if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 let cur={s:'home',a:null},sel='wheat',cart={};
-const VER='2.0.0',DEV=/[?&]dev=1/.test(location.search);
+const VER='2.1.0',DEV=/[?&]dev=1/.test(location.search);
 const now=()=>Date.now()+S.off,pl=()=>Math.min(S.fl,S.rl),today=()=>new Date().toDateString();
 const bag=k=>S.bag[k]||0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -910,11 +910,44 @@ function trNo(id){DBH.doc('trades/'+id).update({st:'no'}).catch(()=>toast('操�
 function trProc(){for(const id in TRD){const t=TRD[id];if(t.from!==UID||PROC.has(id))continue;
   if(t.st==='ok'){PROC.add(id);if(t.ask.t==='gold')S.gold+=t.ask.v;else add(t.ask.id,t.ask.q);S.st.trade++;save();drawTop();toast('有人接受了你的交易！');DBH.doc('trades/'+id).update({st:'done'}).catch(()=>{})}
   else if(t.st==='no'){PROC.add(id);add(t.give.id,t.give.q);save();drawTop();toast('交易取消，物品已退回');DBH.doc('trades/'+id).update({st:'done'}).catch(()=>{})}}}
+/* ===== v2.1：好友農場拜訪／評價、農場按讚、農場排行榜 ===== */
+let FARMS={},RATES={},VS={u:null,sort:'score'},FRL=0,PUBT=0;
+FEAT.push({id:'visit',n:'好友農場',e:'map',lv:15,d:'拜訪好友的農場，並替好友的農場評價，最高 5 星。Lv.25 起還能幫好友的農場按讚。'},{id:'rank',n:'農場排行榜',e:'star',lv:25,d:'看看全服玩家農場的分數排名，Lv.25 同時開啟農場互相按讚。'});
+FEAT.sort((a,b)=>a.lv-b.lv);
+function farmScore(){let c=0;for(const n in S.chars)if(S.chars[n])c++;return pl()*1000+S.plots.length*100+c*60+Object.keys(S.dex||{}).length*2}
+function rateOf(u){let s=0,n=0;for(const id in RATES){const r=RATES[id];if(r.t===u){s+=r.s;n++}}return {avg:n?s/n:0,n,sum:s}}
+function totalScore(u,base){const r=rateOf(u);return Math.round((base||0)+likeCnt(u,'farm')*30+r.sum*20)}
+function pubFarm(force){if(!DBH||!UID||!S.prof||!S.prof.pid)return;const t=Date.now();if(!force&&t-PUBT<6e4)return;PUBT=t;
+ DBH.doc('farms/'+UID).set({pid:S.prof.pid,name:S.prof.name,av:S.prof.av,lv:pl(),np:S.plots.length,plots:S.plots.slice(0,120).map(p=>p?p.c:0),ani:Object.keys(S.ani),base:farmScore(),ts:t}).catch(()=>{})}
+setInterval(()=>pubFarm(),30000);
+function friendIds(){const o=[];FR.forEach(f=>{if(f.st==='ok'&&(f.from===UID||f.to===UID))o.push(f.from===UID?f.to:f.from)});return o}
+function starBtns(cur,fn){return [1,2,3,4,5].map(i=>`<span onclick="${fn}(${i})" style="cursor:pointer;font-size:26px;color:${i<=cur?'#f5a000':'#cfc6b8'}">★</span>`).join('')}
+function rateFarm(s){const u=VS.u;if(!u||!DBH||u===UID)return;DBH.doc('rates/'+u+'_'+UID).set({t:u,by:UID,s}).then(()=>toast('已評價 '+s+' 星')).catch(()=>toast('評價失敗'))}
+function likeFarm(u){if(pl()<25)return toast('Lv.25 才能按讚');lk(u,'farm')}
+function visitOpen(u){VS.u=u;draw()}
+function farmView(u){const f=FARMS[u];if(!f)return '<div class="card fill">這位玩家還沒有農場資料（對方需要登入遊戲並設定個人檔案）。</div>';
+ const r=rateOf(u),mine=(RATES[u+'_'+UID]||{}).s||0,lkd=LIKES[u+'_'+UID+'_farm'],back=LIKES[UID+'_'+u+'_farm'],cols=f.np<=9?3:f.np<=18?6:Math.min(10,Math.ceil(Math.sqrt(f.np*1.6)));
+ const cells=(f.plots||[]).map(c=>`<div style="background:#e9d3b0;border-radius:8px;height:44px;display:flex;align-items:center;justify-content:center">${c?I(c,30):''}</div>`).join('');
+ return backBtn('').replace(/<h2>.*<\/h2>/,'<h2>'+esc(f.name||'好友')+' 的農場</h2>').replace(/onclick="[^"]*"/,'onclick="VS.u=null;draw()"')+`<div class="split"><div class="card"><div style="display:flex;align-items:center;gap:8px">${I(f.av||'fairy',44)}<div><b>${esc(f.name)}</b><br><small>Lv.${f.lv}・${f.np} 塊農田・動物 ${(f.ani||[]).length} 種</small></div></div>
+  <div style="margin:8px 0;font-size:13px">評價：${r.n?'<b style="color:#f5a000">'+r.avg.toFixed(1)+' ★</b>（'+r.n+' 人）':'還沒有人評價'}<br>讚：<b>${likeCnt(u,'farm')}</b>${back?'　<span style="color:#ff5f87">❤ 他也讚過你</span>':''}</div>
+  <div style="font-size:12px">我的評價：</div><div>${starBtns(mine,'rateFarm')}</div>
+  <div style="margin-top:8px"><button ${lkd?'disabled':''} onclick="likeFarm('${esc(u)}')">${lkd?'已按讚':pl()>=25?'按讚':'按讚（Lv.25 解鎖）'}</button></div></div>
+ <div class="card"><div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:4px;max-height:300px;overflow:auto">${cells}</div></div></div>`}
+function ensureFr(){if(!FRL&&DBH){FRL=1;frInit()}}
+Object.assign(SCF,{visit(){if(!DBH)return backBtn('好友農場')+`<div class="card fill">要先登入才能拜訪好友。<button onclick="fbLogin()">Google 登入</button></div>`;
+ ensureFr();pubFarm(1);if(VS.u)return farmView(VS.u);
+ const ids=friendIds();return backBtn('好友農場')+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">到「好友」加好友後，就能在這裡拜訪他們的農場。</div>${ids.map(u=>{const f=FARMS[u],r=rateOf(u),p=PL[u]||{};return `<div class="row">${I((f||p).av||'fairy',34)}<span class="g"><b>${esc((f||p).name||'玩家')}</b><br><small>${f?'Lv.'+f.lv+'・'+(r.n?r.avg.toFixed(1)+'★':'未評價')+'・讚 '+likeCnt(u,'farm'):'尚無農場資料'}</small></span><button onclick="visitOpen('${esc(u)}')">拜訪</button></div>`}).join('')||'<div>還沒有好友。</div>'}</div>`},
+ rank(){if(!DBH)return backBtn('農場排行榜')+`<div class="card fill">要先登入才能看排行榜。<button onclick="fbLogin()">Google 登入</button></div>`;ensureFr();pubFarm(1);
+ const fr=new Set(friendIds()),L=Object.keys(FARMS).map(u=>({u,f:FARMS[u],sc:totalScore(u,FARMS[u].base)})).sort((a,b)=>b.sc-a.sc),me=L.findIndex(x=>x.u===UID);
+ return backBtn('農場排行榜')+`<div class="card fill"><div style="font-size:12px;margin-bottom:6px">分數＝等級＋農田＋角色＋圖鑑＋收到的讚與評價。${me>=0?'你目前第 <b>'+(me+1)+'</b> 名。':'設定個人檔案並登入後就會上榜。'}</div>${L.slice(0,50).map((x,i)=>{const r=rateOf(x.u);return `<div class="row" style="${x.u===UID?'background:#fff0f5;border-radius:10px':''}"><b style="width:28px;color:${i<3?'#f5a000':'#8a7b6a'}">${i+1}</b>${I(x.f.av||'fairy',32)}<span class="g"><b>${esc(x.f.name)}</b>${fr.has(x.u)?' <small style="color:#3d9bff">好友</small>':''}<br><small>Lv.${x.f.lv}・${r.n?r.avg.toFixed(1)+'★':'未評價'}・讚 ${likeCnt(x.u,'farm')}</small></span><b>${x.sc.toLocaleString()}</b></div>`}).join('')||'還沒有資料。'}</div>`}});
+{const _rf=renderFr;renderFr=function(){_rf();if(cur.s==='feat'&&cur.a==='visit')draw()}}
+function socListen(){DBH.collection('farms').limit(500).onSnapshot(s=>{FARMS={};s.docs.forEach(d=>FARMS[d.id]=d.data());if(cur.s==='feat'&&(cur.a==='visit'||cur.a==='rank'))draw()});
+ DBH.collection('rates').limit(3000).onSnapshot(s=>{RATES={};s.docs.forEach(d=>RATES[d.id]=d.data());if(cur.s==='feat'&&(cur.a==='visit'||cur.a==='rank'))draw()})}
 let V2L=0;
-function v2Listen(){if(V2L===UID||!DBH)return;V2L=UID;
+function v2Listen(){if(V2L===UID||!DBH)return;V2L=UID;socListen();pubFarm(1);
  DBH.collection('trades').limit(500).onSnapshot(s=>{TRD={};s.docs.forEach(d=>TRD[d.id]=d.data());trProc();trLists()});
  DBH.collection('show').limit(300).onSnapshot(s=>{SHOW={};s.docs.forEach(d=>SHOW[d.id]=d.data());if(cur.s==='feat'&&(cur.a==='aqua'||cur.a==='insh')&&(AQ.mode==='all'||AQ.mode==='visit'))draw()});
- DBH.collection('likes').limit(1000).onSnapshot(s=>{LIKES={};s.docs.forEach(d=>LIKES[d.id]=d.data());if(cur.s==='feat'&&(cur.a==='aqua'||cur.a==='insh')&&(AQ.mode==='all'||AQ.mode==='visit'))draw()});
+ DBH.collection('likes').limit(1000).onSnapshot(s=>{LIKES={};s.docs.forEach(d=>LIKES[d.id]=d.data());if(cur.s==='feat'&&(cur.a==='aqua'||cur.a==='insh')&&(AQ.mode==='all'||AQ.mode==='visit'))draw();else if(cur.s==='feat'&&(cur.a==='visit'||cur.a==='rank'))draw()});
  showPub()}
 
 function drawTop(){
