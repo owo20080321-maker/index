@@ -1,0 +1,19 @@
+{
+  "name": "休閒玩農場",
+  "short_name": "休閒玩農場",
+  "id": "https://github.io",
+  "start_url": "https://github.io",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "description": "《休閒玩農場》是一款 Q 版日系可愛風的橫向休閒農場遊戲，你可以種田、養動物、開店加工、探索十個章節王國，還能抽角色、和好友互訪，從 1 級玩到 1000 級再轉生。",
+  "icons": [
+    {
+      "src": "index.PNG",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
