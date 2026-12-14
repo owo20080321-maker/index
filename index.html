@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
- <link rel="manifest" href="manifest.json" />
 <meta charset="utf-8">
 <title>休閒玩農場</title>
 <meta name="claude:search" content="休閒玩農場：橫向遊玩的Q版休閒農場原型。每個按鈕都會進入不同畫面，包含農場、倉庫、聆聆販賣鋪、販賣、動物、任務、每日簽到、各種生產店鋪、個人檔案與好友。新手教學角色聆聆是黑色長髮齊瀏海的Q版美女。進度存在瀏覽器。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#d6f2e0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="玩農場"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{--sky:#d6f2e0;--grass:#a6dd8f;--soil:#b98a5e;--card:#fff8e8;--ink:#2a1d10;--accent:#ff8fa3;--line:#f0dcb8;--bar:#ffd86b;--bar2:#8fd3ff;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
@@ -198,7 +198,7 @@ const qm=()=>{const L=pl();return L<=50?1:1+(L-50)/100};
 let S={gold:50000,dia:20000,gd:0,fl:1,rl:1,fe:0,re:0,rw:1,plots:Array(9).fill(null),bag:{seed_wheat:10},ani:{chicken:{t:Date.now(),n:3}},day:'',buys:0,tut:0,off:0,ci:{last:'',n:0},pend:[],intro:0};
 try{const x=localStorage.getItem(KEY);if(x)S=Object.assign(S,JSON.parse(x))}catch(e){}
 let cur={s:'home',a:null},sel='wheat',cart={};
-const VER='3.13.1',DEV=/[?&]dev=1/.test(location.search);
+const VER='3.14.0',DEV=/[?&]dev=1/.test(location.search);
 const now=()=>Date.now()+S.off,pl=()=>Math.min(S.fl,S.rl),today=()=>new Date().toDateString();
 const bag=k=>S.bag[k]||0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -266,16 +266,16 @@ function sell(k){
 }
 const cartN=()=>Object.values(cart).reduce((a,b)=>a+b,0);
 const cartCost=()=>Object.entries(cart).reduce((a,[k,v])=>a+CROPS[k].seed*v,0);
-function chg(k,d){const n=(cart[k]||0)+d;if(n<0)return;if(d>0&&cartN()>=20)return toast('一次最多20樣');cart[k]=n;draw()}
-function checkout(){
- if(S.day!==today()){S.day=today();S.buys=0}
- if(S.buys>=20)return toast('今天買滿20次囉');
- const n=cartN();if(!n)return toast('先挑點種子');
- if(cartCost()>S.gold)return toast('金幣不夠');
- S.gold-=cartCost();
- for(const k in cart)if(cart[k])add('seed_'+k,cart[k]);
- S.buys++;cart={};addF(10*n);tut(3);toast('購買成功！');draw()
-}
+const freeSp=()=>Math.max(0,whCap()-whUsed());
+function ctUpd(){const e=$('ctot');if(e)e.textContent='共 '+cartN().toLocaleString()+' 個，需要 '+cartCost().toLocaleString()+' 金幣'}
+function cq(k,v,rd){cart[k]=Math.max(0,Math.min(99999999,Math.floor(+v||0)));if(!cart[k])delete cart[k];rd?draw():ctUpd()}
+function cadd(k,d){cq(k,(cart[k]||0)+d,1)}
+function cmax(k){const p=CROPS[k].seed,own=cart[k]||0,rest=cartCost()-p*own,fs=freeSp()-(cartN()-own);cq(k,Math.max(0,Math.min(Math.floor((S.gold-rest)/p),fs)),1)}
+function buyCart(ks){const n=ks.reduce((a,k)=>a+(cart[k]||0),0);if(!n)return toast('先輸入要買的數量');const c=ks.reduce((a,k)=>a+CROPS[k].seed*(cart[k]||0),0);
+ if(c>S.gold)return toast('金幣不夠（需要 '+c.toLocaleString()+'）');if(n>freeSp())return toast('倉庫放不下（剩 '+freeSp().toLocaleString()+' 格），少買一點或擴充倉庫');
+ S.gold-=c;ks.forEach(k=>{if(cart[k]){add('seed_'+k,cart[k]);delete cart[k]}});addF(10*Math.min(n,50));tut(3);toast('買了 '+n.toLocaleString()+' 包種子');draw()}
+function buyNow(k){buyCart([k])}
+function checkout(){buyCart(Object.keys(cart))}
 function claim(){
  if(S.ci.last===today())return toast('今天簽到過了');
  const r=CHECKIN[S.ci.n%7];
@@ -317,8 +317,8 @@ shop(){
  if(S.day!==today()){S.day=today();S.buys=0}
  const rows=Object.keys(CROPS).filter(k=>CROPS[k].lv<=pl()+8).sort((a,b)=>CROPS[a].lv-CROPS[b].lv).map(k=>{
   if(pl()<CROPS[k].lv)return `<div class="row" style="opacity:.5">${ico('seed_'+k)}<span class="g">${I('lock',18)} ${IT[k].n}（Lv.${CROPS[k].lv} 解鎖）</span></div>`;
-  return `<div class="row">${ico('seed_'+k)}<span class="g"><b>${IT['seed_'+k].n}</b><br>${CROPS[k].seed} ${I('coin',16)}</span><span class="q"><button class="ghost" onclick="chg('${k}',-1)">－</button><b>${cart[k]||0}</b><button class="ghost" onclick="chg('${k}',1)">＋</button></span></div>`}).join('');
- return backBtn('聆聆販賣鋪')+`<div class="split"><div class="card">${LL(110)}<div id="bubble">每天可以買 20 次，今天還剩 ${20-S.buys} 次。每次最多 20 樣喔！</div></div><div class="card">${vsHtml()}<div style="font-size:12px">本次 ${cartN()}/20 樣（種子）</div>${rows}<div style="margin-top:8px"><button onclick="checkout()" ${S.buys>=20?'disabled':''}>結帳 ${cartCost()} ${I('coin',16)}</button></div></div></div>`},
+  const v=cart[k]||'';return `<div class="row">${ico('seed_'+k)}<span class="g"><b>${IT['seed_'+k].n}</b> <small>擁有 ${bag('seed_'+k)}</small><br>${CROPS[k].seed} ${I('coin',16)}</span><span style="display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:60%"><input type="number" inputmode="numeric" min="0" placeholder="0" value="${v}" oninput="cq('${k}',this.value)" style="width:88px"><button class="ghost" onclick="cadd('${k}',1)">+1</button><button class="ghost" onclick="cadd('${k}',10)">+10</button><button class="ghost" onclick="cadd('${k}',100)">+100</button><button class="ghost" onclick="cadd('${k}',1000)">+1000</button><button class="ghost" onclick="cmax('${k}')">最大</button><button class="ghost" onclick="cq('${k}',0,1)">清</button><button onclick="buyNow('${k}')">買</button></span></div>`}).join('');
+ return backBtn('聆聆販賣鋪')+`<div class="split"><div class="card">${LL(110)}<div id="bubble">想買多少自己決定～輸入數量，或按 +10、+100、最大都可以！不用一個一個買，也沒有次數限制。</div></div><div class="card">${vsHtml()}<div style="margin:6px 0"><b id="ctot">共 ${cartN().toLocaleString()} 個，需要 ${cartCost().toLocaleString()} 金幣</b> <button onclick="checkout()">全部結帳</button> <button class="ghost" onclick="cart={};draw()">清空</button></div>${rows}</div></div>`},
 sell(){
  const ks=Object.keys(IT).filter(k=>IT[k].sell);
  const rows=ks.map(k=>`<div class="it ${bag(k)?'':'zero'}">${ico(k)}<b>${IT[k].n}</b>×${bag(k)}<span>單價 ${IT[k].sell} ${I('coin',16)}</span><button ${bag(k)?'':'disabled'} onclick="sell('${k}')">全部賣出 ${bag(k)*IT[k].sell} ${I('coin',16)}</button></div>`).join('');
@@ -1194,6 +1194,83 @@ function vScr(id){const V=VEH[id],t=vEnsure(id),nm=V.n+(V.mk?'':'訂單');
  return backBtn(nm)+`<div class="card fill"><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">${I(id,56)}<b>${V.n}</b><span style="font-size:12px;flex:1">同時 ${VN} 張訂單，送出一張後 15 分鐘補一張。</span><button onclick="vAll('${id}')">一鍵送出全部</button></div>${cards}</div>`}
 Object.assign(SCF,{market(){return vScr('market')}});
 
+/* ===== v3.14 角色外出、拉霸機 ===== */
+const EXN=['海邊貝殼','漂流木','彩色鵝卵石','椰子殼','沙漠籽','雪地莓果','森林松果','山泉水瓶','陶土罐','風乾香草','野蜂蜜','草編籃','蘆葦筆','竹筒茶','魚乾','海鹽包','藍染布','紅珊瑚枝','珍珠母貝','古銅幣','羽毛筆','舊地圖','香木片','琥珀蜜','冰川水','火山岩','星砂','月光草','雲絲棉','霧山茶','象牙紋石','翠鳥羽','貝殼風鈴','織錦帶','驛站信','旅人護符','祈福繩','小銅鈴','玻璃珠','石臼','漆器碗','瓷偶','沉香木','龜殼片','紫貝','極光石','迷霧燈','遠方種子','異國香料','沙漏','迷你風車','羅盤','旅行日誌','異地郵票','篝火炭','銀杏書籤','流星鐵片','異鄉護身符','遠古化石','彩虹糖晶','鯨骨笛'];
+const RRN=['彩虹羽毛','幸運四葉草','精靈鱗粉','雲朵石','小龍蛋殼','貓眼玉','星星碎片','月牙貝','蜜糖晶球','森林之心','人魚淚珠','獨角獸毛','鳳凰尾羽','龍鱗','時光沙漏','風之結晶','海神碎片','魔法書頁','極光瓶','黃金蘋果','世界樹嫩芽','天空之鑰','星河碎片','永恆之花','創世水晶','神獸角','賢者之石','精靈王冠','彩虹橋碎片','命運輪盤'];
+const EXI=[],RRI=[];
+{const T=[(c,d)=>`<rect x="18" y="6" width="12" height="8" rx="2" fill="#b98a5e"/><path d="M16 16H32L38 40Q38 44 34 44H14Q10 44 10 40Z" fill="${c}"/><path d="M14 30H34" stroke="#fff" opacity=".5" stroke-width="2"/>`,
+ (c,d)=>`<path d="M12 40Q10 14 38 8Q40 30 16 38Z" fill="${c}"/><path d="M12 40L34 14" stroke="${d}" stroke-width="2" fill="none"/>`,
+ (c,d)=>`<path d="M24 40Q4 36 6 18Q24 2 42 18Q44 36 24 40Z" fill="${c}"/><path d="M24 40V12M24 40L12 16M24 40L36 16" stroke="${d}" stroke-width="1.8" fill="none"/>`,
+ (c,d)=>`<path d="M24 6L40 18L24 44L8 18Z" fill="${c}"/><path d="M8 18H40M24 6L17 18L24 44L31 18Z" stroke="#fff" stroke-width="1.5" fill="none" opacity=".75"/>`,
+ (c,d)=>`<rect x="10" y="10" width="28" height="30" rx="4" fill="${c}"/><path d="M16 18H32M16 24H32M16 30H26" stroke="${d}" stroke-width="2.4"/>`,
+ (c,d)=>`<circle cx="24" cy="24" r="16" fill="${c}"/><circle cx="18" cy="18" r="5" fill="#fff" opacity=".55" stroke="none"/><path d="M12 36Q24 44 36 36" stroke="${d}" stroke-width="2" fill="none"/>`,
+ (c,d)=>`<path d="M8 40Q6 12 40 8Q42 36 12 40Z" fill="${c}"/><path d="M8 40L32 16" stroke="${d}" stroke-width="2"/>`,
+ (c,d)=>`<circle cx="16" cy="16" r="9" fill="${c}"/><circle cx="16" cy="16" r="3.5" fill="#fff" stroke="none"/><path d="M22 22L40 40M34 34L40 28M30 30L35 25" stroke="${d}" stroke-width="4" fill="none"/>`,
+ (c,d)=>`<circle cx="24" cy="24" r="17" fill="${c}"/><circle cx="24" cy="24" r="12" fill="none" stroke="${d}" stroke-width="2"/><path d="M24 15L27 22H34L28 27L30 34L24 30L18 34L20 27L14 22H21Z" fill="${d}" stroke="none"/>`,
+ (c,d)=>`<path d="M8 36L10 14L18 24L24 10L30 24L38 14L40 36Z" fill="${c}"/><path d="M8 36H40" stroke="${d}" stroke-width="3"/>`,
+ (c,d)=>`<path d="M10 20H38L34 40Q34 44 30 44H18Q14 44 14 40Z" fill="${c}"/><path d="M8 20H40" stroke="${d}" stroke-width="3"/><path d="M18 12Q24 4 30 12" stroke="${d}" stroke-width="2.5" fill="none"/>`,
+ (c,d)=>`<path d="M12 34Q12 12 24 10Q36 12 36 34Z" fill="${c}"/><path d="M8 34H40" stroke="${d}" stroke-width="3"/><circle cx="24" cy="40" r="3.5" fill="${d}" stroke="none"/>`];
+ const C=h=>`hsl(${h} 70% 62%)`,D=h=>`hsl(${h} 55% 36%)`;
+ EXN.forEach((n,i)=>{const id='ex'+i,h=(i*47)%360;G[id]=T[i%12](C(h),D(h));IT[id]={n,e:id,sell:Math.round(4+i*1.3),leg:1};EXI.push({id,lv:30+i*2})});
+ RRN.forEach((n,i)=>{const id='rr'+i,h=(i*83+20)%360,t=Math.floor(i/10);G[id]=T[(i*5+3)%12](C(h),D(h))+(t>0?`<path d="M38 4L40 9L45 10L40 12L38 17L36 12L31 10L36 9Z" fill="#ffd34d" stroke="none"/>`:'');IT[id]={n,e:id,sell:[1500+i*250,6000+(i-10)*700,20000+(i-20)*2500][t],leg:1,rr:t}})}
+G.outing='<path d="M12 18Q12 8 24 8Q36 8 36 18V40Q36 44 32 44H16Q12 44 12 40Z" fill="#ff9fb4"/><path d="M16 26H32V38H16Z" fill="#ffd9e2"/><path d="M12 18H36" stroke="#7a5230" stroke-width="2"/><path d="M20 8V4H28V8" fill="none"/>';
+G.slot='<rect x="8" y="8" width="30" height="34" rx="6" fill="#ff8fa3"/><rect x="12" y="14" width="22" height="12" rx="3" fill="#fff"/><path d="M19 14V26M26 14V26" stroke="#7a5230" stroke-width="1.5"/><circle cx="23" cy="34" r="3" fill="#ffd86b"/><path d="M42 14V30" stroke="#7a5230" stroke-width="3"/><circle cx="42" cy="12" r="4" fill="#e0243e"/>';
+FEAT.push({id:'outing',n:'角色外出',e:'outing',lv:30,d:'派最多 10 位角色出門 15 分鐘，每位帶回 500 個農場裡沒有的外地特產。'},{id:'slot',n:'拉霸機',e:'slot',lv:35,d:'用農作物換能量來轉拉霸機，主要可以拿到農場裡沒有的稀有物品。能量倍率 1～10 倍。'});FEAT.sort((a,b)=>a.lv-b.lv);
+let EXSEL=[],EXP=0,LASTEX=null,SLM=1,SLB=0,LASTSL=null;
+function exG(){S.ex=S.ex||{t:0,ch:[]};return S.ex}
+const exAvail=()=>EXI.filter(x=>x.lv<=pl());
+function exOwned(){const rk=n=>SPN[n]?SPN[n].r:0;return Object.keys(S.chars).filter(n=>S.chars[n]&&SPN[n]).sort((a,b)=>rk(b)-rk(a)||(cst(b).s-cst(a).s)||(a<b?-1:1))}
+function exTog(n){const i=EXSEL.indexOf(n);if(i>=0)EXSEL.splice(i,1);else if(EXSEL.length>=10)return toast('一次最多派 10 位');else EXSEL.push(n);draw()}
+function exBest(){EXSEL=exOwned().slice(0,10);draw()}
+function exGo(){const s=exG();if(s.t)return;if(!EXSEL.length)return toast('先選要派出去的角色');s.t=now();s.ch=EXSEL.slice();EXSEL=[];LASTEX=null;draw()}
+function exGet(){const s=exG();if(!s.t)return;if(now()-s.t<9e5)return spd(()=>{s.t=now()-9e5;draw()});if(whFull())return WHW();
+ const A=exAvail(),got={};
+ s.ch.forEach(n=>{const r=SPN[n]?SPN[n].r:0,k=Math.min(A.length,5+Math.floor(Math.random()*3)),pool=A.slice(),pick=[];
+  for(let i=0;i<k;i++){const w=pool.map((x,j)=>1+r*j/12),tot=w.reduce((a,b)=>a+b,0);let t=Math.random()*tot,j=0;for(;j<pool.length-1;j++){t-=w[j];if(t<0)break}pick.push(pool.splice(j,1)[0])}
+  const ws=pick.map(()=>.4+Math.random()),sw=ws.reduce((a,b)=>a+b,0);let left=500;
+  pick.forEach((x,i)=>{const q=i===pick.length-1?left:Math.min(left,Math.round(500*ws[i]/sw));left-=q;got[x.id]=(got[x.id]||0)+q;add(x.id,q)})});
+ const n=s.ch.length;s.t=0;s.ch=[];LASTEX={got,n};S.st.exp=(S.st.exp||0)+1;addR(hx()*5);addF(hx()*5);toast(n+' 位角色帶回 '+n*500+' 個特產！');draw()}
+const exPg=24;
+SCF.outing=function(){const s=exG(),left=s.t?9e5-(now()-s.t):0;
+ let body;
+ if(s.t){body=`<div class="card center">${I('outing',70)}<br><b>${s.ch.length} 位角色出門中</b><br>${left>0?`<button class="ghost" onclick="exGet()">還要 ${fmt(left)}（10 鑽石加速）</button>`:`<button onclick="exGet()">全員回來了！收取 ${s.ch.length*500} 個特產</button>`}<div style="font-size:12px;margin-top:6px">${s.ch.join('、')}</div></div>`}
+ else{const L=exOwned(),pages=Math.max(1,Math.ceil(L.length/exPg));EXP=Math.min(EXP,pages-1);
+  const cards=L.slice(EXP*exPg,EXP*exPg+exPg).map(n=>{const r=SPN[n].r,c=RCOL[r],on=EXSEL.includes(n);return `<div class="cc r${r}" style="--rc:${c[0]};background:linear-gradient(160deg,${c[1]},${c[2]});${on?'outline:4px solid #ff8fa3;':''}" onclick="exTog('${n}')"><b style="color:${c[0]}">${RARN[r]}</b>${chSvg(n,44)}<span>${on?'✔ ':''}${n}</span></div>`}).join('');
+  body=`<div class="card"><div class="head" style="gap:6px"><b>選角色（${EXSEL.length}/10）</b><button onclick="exGo()" ${EXSEL.length?'':'disabled'}>出發（15 分鐘）</button><button class="ghost" onclick="exBest()">選最稀有 10 位</button><button class="ghost" onclick="EXSEL=[];draw()">清除</button></div>${L.length?`<div class="ccg">${cards}</div><div style="margin-top:6px"><button class="ghost" ${EXP?'':'disabled'} onclick="EXP--;draw()">上一頁</button> ${EXP+1}/${pages} <button class="ghost" ${EXP<pages-1?'':'disabled'} onclick="EXP++;draw()">下一頁</button></div>`:'<div>還沒有角色，先去抽角色吧！</div>'}</div>`}
+ const A=exAvail(),res=LASTEX?`<div style="margin-top:8px"><b>這次帶回：</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:12px">${Object.entries(LASTEX.got).sort((a,b)=>IT[b[0]].sell-IT[a[0]].sell).map(([k,n])=>`<span>${I(IT[k].e,22)}${IT[k].n}×${n}</span>`).join('')}</div></div>`:'';
+ const lst=`<div class="card"><b>外地特產（${A.length}/${EXI.length}）</b><div style="font-size:12px;margin:4px 0">每位角色一趟帶 500 個，隨機 5～7 種；越稀有的角色越容易帶回高價特產。到「我的販賣鋪」賣掉。</div><div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12px">${EXI.map(x=>x.lv<=pl()?`<span>${I(x.id,20)}${IT[x.id].n}×${bag(x.id)}</span>`:`<span style="opacity:.45">${I('lock',16)}Lv.${x.lv}</span>`).join('')}</div>${res}</div>`;
+ return backBtn('角色外出')+`<div class="split">${body}${lst}</div>`};
+/* 拉霸機 */
+function slG(){S.sl=S.sl||{e:0};return S.sl}
+const slCap=()=>1000+20*pl();
+function slEx(k,t){const s=slG(),cap=slCap();const a=Math.min(t,Math.floor((cap-s.e)/50),Math.floor(bag(k)/500));if(a<1)return toast(s.e>=cap?'能量已經滿了':'這種農作物不夠 500 個');add(k,-500*a);s.e+=50*a;toast('換到 '+50*a+' 點能量');draw()}
+function slPool(){const L=pl(),t=[0];if(L>=60)t.push(1);if(L>=120)t.push(2);return t}
+function slPick(w3){const ts=slPool(),w=ts.map(t=>w3?[40,40,20][t]:[70,25,5][t]);let x=Math.random()*w.reduce((a,b)=>a+b,0),t=ts[0];for(let i=0;i<ts.length;i++){x-=w[i];if(x<0){t=ts[i];break}}return 'rr'+(t*10+Math.floor(Math.random()*10))}
+function slRoll(m){const r=Math.random(),A=exAvail(),face=()=>'rr'+Math.floor(Math.random()*30);
+ if(r<.03){const x=slPick(1);return{f:[x,x,x],k:x,q:5*m,t:3}}
+ if(r<.28){const x=slPick(0);let y=face();while(y===x)y=face();const f=[x,x,y].sort(()=>Math.random()-.5);return{f,k:x,q:m,t:2}}
+ const a=face();let b=face();while(b===a)b=face();let c=face();while(c===a||c===b)c=face();const e=A[Math.floor(Math.random()*A.length)].id;return{f:[a,b,c],k:e,q:5*m,t:1}}
+function slSpin(times){if(SLB)return;const s=slG(),cost=SLM*times;if(s.e<cost)return toast('能量不夠（需要 '+cost+'）');if(whFull())return WHW();
+ const rs=[];for(let i=0;i<times;i++)rs.push(slRoll(SLM));s.e-=cost;SLB=1;
+ const el=[0,1,2].map(i=>$('slr'+i)),all=Object.keys(IT).filter(k=>/^rr\d+$/.test(k));let n=0;
+ const iv=setInterval(()=>{n++;el.forEach((e,i)=>{if(e&&(n<10+i*4))e.innerHTML=I(all[Math.floor(Math.random()*all.length)],48)});
+  if(n>=10+2*4+1){clearInterval(iv);const last=rs[rs.length-1];el.forEach((e,i)=>{if(e)e.innerHTML=I(last.f[i],48)});
+   const got={},sum={3:0,2:0,1:0};rs.forEach(r=>{got[r.k]=(got[r.k]||0)+r.q;sum[r.t]++;add(r.k,r.q)});
+   S.st.slot=(S.st.slot||0)+times;addF(2*times);LASTSL={got,sum,times,f:last.f};SLB=0;setTimeout(()=>{draw()},700)}},80)}
+function slM(m){SLM=m;draw()}
+SCF.slot=function(){const s=slG(),cap=slCap(),L=pl();
+ const crops=Object.keys(CROPS).filter(k=>bag(k)>=500).sort((a,b)=>CROPS[a].lv-CROPS[b].lv);
+ const exr=crops.length?crops.map(k=>`<div class="row">${ico(k)}<span class="g"><b>${IT[k].n}</b> <small>擁有 ${bag(k)}</small></span><button onclick="slEx('${k}',1)">500 換 50 能量</button><button class="ghost" onclick="slEx('${k}',10)">×10</button></div>`).join(''):'<div style="font-size:12px">還沒有任何農作物超過 500 個，先去收成吧！</div>';
+ const res=LASTSL?`<div style="margin-top:8px;font-size:12px"><b>上次轉 ${LASTSL.times} 次：</b>大獎 ${LASTSL.sum[3]}、中獎 ${LASTSL.sum[2]}、小獎 ${LASTSL.sum[1]}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${Object.entries(LASTSL.got).sort((a,b)=>IT[b[0]].sell-IT[a[0]].sell).map(([k,n])=>`<span>${I(IT[k].e,22)}${IT[k].n}×${n}</span>`).join('')}</div></div>`:'';
+ const rare=RRI.length?'':'';
+ const rl=[0,1,2].map(t=>`<div style="font-size:12px;margin-top:4px"><b>${['普通','珍貴','傳說'][t]}稀有物</b>${slPool().includes(t)?'':`（Lv.${[0,60,120][t]} 解鎖）`}<div style="display:flex;gap:6px;flex-wrap:wrap">${RRN.slice(t*10,t*10+10).map((n,i)=>{const id='rr'+(t*10+i);return slPool().includes(t)?`<span>${I(id,20)}${n}×${bag(id)}</span>`:`<span style="opacity:.45">${I('lock',16)}？</span>`}).join('')}</div></div>`).join('');
+ return backBtn('拉霸機')+`<div class="split"><div class="card center"><div style="display:flex;gap:8px;justify-content:center;margin:6px 0">${[0,1,2].map(i=>`<div id="slr${i}" style="width:64px;height:64px;background:#fff;border:3px solid var(--line);border-radius:14px;display:flex;align-items:center;justify-content:center">${LASTSL?I(LASTSL.f[i],48):I('slot',40)}</div>`).join('')}</div>
+ <div><b>能量 ${s.e.toLocaleString()} / ${cap.toLocaleString()}</b></div><div class="bar" style="margin:4px 0"><i><b style="width:${Math.min(100,s.e/cap*100)}%"></b></i></div>
+ <div style="font-size:12px">倍率（每轉花 ${SLM} 能量，獎勵 ×${SLM}）</div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin:4px 0">${[1,2,3,4,5,6,7,8,9,10].map(m=>`<button class="${m===SLM?'':'ghost'}" style="padding:3px 7px;font-size:12px" onclick="slM(${m})">${m}倍</button>`).join('')}</div>
+ <button onclick="slSpin(1)">轉 1 次</button> <button onclick="slSpin(10)">轉 10 次</button>${res}
+ <div style="font-size:12px;margin-top:6px">三個一樣＝大獎（稀有物 ×${5*SLM}）、兩個一樣＝中獎（稀有物 ×${SLM}）、其他＝小獎（外地特產 ×${5*SLM}）。能量上限會隨等級增加。</div></div>
+ <div class="card"><b>換能量</b><div style="font-size:12px;margin:2px 0 4px">任何一種農作物 500 個換 50 點能量。</div>${exr}<div style="margin-top:8px">${rl}</div></div></div>`};
+
 S.st=Object.assign({plant:0,craft:0,ani:0,pull:0,qd:0,harv:0,sold:0,fish:0,bug:0,frare:0,brare:0,trade:0,order:0,likes:0},S.st||{});
 if(!DEV){S.off=0;S.sx=''}
 S.qd=S.qd||null;
@@ -1534,7 +1611,7 @@ function softUpd(html){const r=$('screen'),t=document.createElement('div');t.inn
    A.forEach((e,i)=>{const b=B[i];new Set([...e.getAttributeNames(),...b.getAttributeNames()]).forEach(a=>{const v=b.getAttribute(a);if(e.getAttribute(a)!==v){if(v===null)e.removeAttribute(a);else e.setAttribute(a,v)}})});return}}
  keepScroll(()=>{r.innerHTML=html})}
 function keepScroll(fn){const r=$('screen'),a=[r,...r.querySelectorAll('*')].map(e=>e.scrollTop);fn();const b=[$('screen'),...$('screen').querySelectorAll('*')];a.forEach((v,i)=>{if(v&&b[i])b[i].scrollTop=v})}
-setInterval(()=>{if(cur.s==='farm'){drawTop();setGrid()}else if(cur.s==='ani'){drawTop();softUpd(SC.ani())}else if(cur.s==='feat'&&cur.a==='quest'){ensureQ();const q=S.qd;if(q&&(q.ds!==QSEEN[0]||q.ws!==QSEEN[1]))softUpd(SC.feat());else{const e=$('qcd');if(e&&q){const t=now();e.textContent=fmtD(QT==='w'?(q.ws+1)*6048e5-8*36e5+4*864e5-t:(q.ds+1)*36e5-t)}}}else if(cur.s==='feat'&&(['fish','pet','bug','treasure','bank','flower','train','plane','hsr'].includes(cur.a)||/^(map|veh)\d$|^gh$|^sy_|^farm[345]$|^mine$|^market$/.test(cur.a))){softUpd(SC.feat())}},1000);
+setInterval(()=>{if(cur.s==='farm'){drawTop();setGrid()}else if(cur.s==='ani'){drawTop();softUpd(SC.ani())}else if(cur.s==='feat'&&cur.a==='quest'){ensureQ();const q=S.qd;if(q&&(q.ds!==QSEEN[0]||q.ws!==QSEEN[1]))softUpd(SC.feat());else{const e=$('qcd');if(e&&q){const t=now();e.textContent=fmtD(QT==='w'?(q.ws+1)*6048e5-8*36e5+4*864e5-t:(q.ds+1)*36e5-t)}}}else if(cur.s==='feat'&&(['fish','pet','bug','treasure','bank','flower','train','plane','hsr'].includes(cur.a)||/^(map|veh)\d$|^gh$|^sy_|^farm[345]$|^mine$|^market$/.test(cur.a)||(cur.a==='outing'&&exG().t))){softUpd(SC.feat())}},1000);
 setInterval(()=>{if(cur.s==='farm')walkTick()},1700);
 </script>
 <script type="module">
